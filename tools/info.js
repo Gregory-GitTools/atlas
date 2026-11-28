@@ -2,12 +2,12 @@
 // размер, разрешение; дата съёмки, камера и место правятся (место — «широта, долгота», как копирует
 // Google Карты), у каждого — «Скопировать». Записывается по «Сохранить»: тронули только сведения —
 // тот же снимок с новым EXIF, без пересжатия (tools/jpeg.js). У PNG и WebP EXIF нет — только смотреть.
-// «В Избранное» — копия снимка в «…-Albom» поездки (ещё раз — убрать оттуда), «Удалить» — снимок
-// (у живого фото — с роликом) переносится в «[Удалённые]» своей папки тем же путём: ничего не
-// стирается, обход «Моих альбомов» эту папку пропускает
+// «В Избранное» — копия снимка в «Избранное» поездки («_Alboms/<поездка>-Albom», tools/editor.js; ещё раз — убрать
+// оттуда), «Удалить» — снимок (у живого фото — с роликом) переносится в «_Deleted» своей папки тем же путём: ничего
+// не стирается, обход «Моих альбомов» папки на «_» пропускает (Грегори 2026-11-28)
 import { readMeta } from "./jpeg.js";
 
-const DELETED = "[Удалённые]";
+const DELETED = "_Deleted";
 const ICON = "M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z";
 const COPY = "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z";
 const STAR = "M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z";
@@ -86,8 +86,8 @@ export default function info(ed) {
     fav = null; inFav = false;
     try {
       const where = await ed.locate(p);
-      const own = /-Albom$/i.test(where.dir.name.trim());
-      fav = own ? null : await ed.curated(where.trip, false);
+      const own = ed.inFav(where);
+      fav = own ? null : await ed.curated(where, false);
       inFav = own || (!!fav && await fav.getFileHandle(where.name).then(() => true, () => false));
       star.disabled = own;
     } catch { star.disabled = true; }
@@ -104,7 +104,7 @@ export default function info(ed) {
   const paint = () => {
     star.innerHTML = svg(inFav ? STAR : STAR_O);
     star.classList.toggle("on", inFav);
-    star.title = star.disabled && inFav ? "Снимок из «Избранного»" : inFav ? "Убрать из Избранного" : "В Избранное — копия в «…-Albom» поездки";
+    star.title = star.disabled && inFav ? "Снимок из «Избранного»" : inFav ? "Убрать из Избранного" : "В Избранное — копия в «_Alboms» вашей папки";
   };
 
   async function favourite() {
@@ -114,10 +114,10 @@ export default function info(ed) {
       const where = await ed.locate(p, true);
       if (inFav) {
         if (!confirm("Убрать снимок из «Избранного»? Сам снимок останется на месте.")) return;
-        await (await ed.curated(where.trip, false))?.removeEntry(where.name);
+        await (await ed.curated(where, false))?.removeEntry(where.name);
         inFav = false;
       } else {
-        const to = await ed.curated(where.trip, true);
+        const to = await ed.curated(where, true);
         await ed.write(await to.getFileHandle(where.name, { create: true }), await where.file.getFile());
         inFav = true;
       }

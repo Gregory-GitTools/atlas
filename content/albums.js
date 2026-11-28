@@ -24,6 +24,7 @@ import { emit, on } from "../core/events.js";
 import { parseFile } from "./track-file.js";
 import { readMeta, exifr } from "./albums-meta.js";
 import { parseStory, decode } from "./albums-story.js";
+import { FAV_ROOT, favTrip, markTrip } from "./albums-fav.js";
 import { setSearchMode, searchMode } from "../core/search.js";
 import { cacheGet, cacheSet, cacheDelete } from "../core/storage.js";
 import { track, claimLayers } from "../core/popups.js";
@@ -44,7 +45,7 @@ const VIDEO_RE = /\.(mov|mp4|m4v)$/i;
 const MEDIA_RE = /\.(jpe?g|webp|png|heic|heif|mov|mp4|m4v)$/i; // HEIC — снимки iPhone (core/heic.js)
 // трек поездки лежит с её снимками (Грегори 2026-11-08: «сканировать папку с фото на наличие .GPX и
 // хранить их с фотографиями»; папка может быть и только с треком) — на карте линией, в шапке альбома —
-// «Просмотр трека» (открывает «Мои треки», стрелка оттуда — назад в альбом)
+// «Трек «…»» (открывает его в «Моих треках»; там — «Альбом «…»» сюда)
 const TRACK_RE = /\.gpx$/i;
 // рассказ альбома — текстовый файл в его папке (.txt, .md; «_…» — служебные, не читаются)
 const TEXT_RE = /^[^_].*\.(txt|md)$/i;
@@ -103,8 +104,8 @@ const PHONE = "https://phone.invalid/", PHONE_ROOT = "Телефон";
 const phoneApp = () => typeof window.AtlasPhotos?.all === "function";
 const phoneAccess = () => { try { return AtlasPhotos.access(); } catch { return "none"; } };
 
-function addAlbum(path, name, local, files, tracks = [], texts = []) {
-  const a = { id: path, name, title: displayName(name), local, parent: null, photos: [], point: null, country: undefined, cover: null, from: 0, to: 0, done: false, texts, story: null,
+function addAlbum(path, name, local, files, tracks = [], texts = [], id = path) {
+  const a = { id, dir: path, name, title: displayName(name), local, parent: null, photos: [], point: null, country: undefined, cover: null, from: 0, to: 0, done: false, texts, story: null,
     tracks: tracks.map((t) => ({ ...t, key: `album:${dirs.indexOf(t.root)}:${t.path}` })) };
   // ролик с тем же именем, что у снимка, — его живое фото, отдельной клеткой не показывается
   const stem = (f) => f.name.replace(/\.[^.]+$/, "").toLowerCase();
@@ -116,8 +117,9 @@ function addAlbum(path, name, local, files, tracks = [], texts = []) {
     photos.set(p.id, p);
     a.photos.push(p.id);
   }
-  albums.set(path, a);
+  albums.set(id, a);
   if (texts.length) loadStory(a);
+  return a;
 }
 
 async function listRepo() {
@@ -150,9 +152,10 @@ function listPhone() {
 // исходники поправленных снимков, повторы — пропускаются
 async function walk(handle, path, token, root) {
   const files = [], dirs = [], proxies = new Map(), tracks = [], texts = [];
+  let favs = null;
   try {
     for await (const [name, h] of handle.entries()) {
-      if (h.kind === "directory") { if (!/^[._[]/.test(name)) dirs.push([name, h]); }
+      if (h.kind === "directory") { if (!/^[._[]/.test(name)) dirs.push([name, h]); else if (handle === root && name === FAV_ROOT) favs = h; }
       else if (MEDIA_RE.test(name)) files.push({ name, path: `${path}/${name}`, handle: h, root });
       else if (TRACK_RE.test(name)) tracks.push({ name, path: `${path}/${name}`, handle: h, root, dir: handle });
       else if (TEXT_RE.test(name)) texts.push({ name, handle: h });
@@ -172,6 +175,36 @@ async function walk(handle, path, token, root) {
   for (const f of files) { const m = /^G[HX](\d{6})\.MP4$/i.exec(f.name); if (m && proxies.has(m[1])) f.proxy = proxies.get(m[1]); }
   if (files.length || tracks.length) addAlbum(path, handle.name, true, files, tracks, texts);
   for (const [name, h] of dirs.sort((x, y) => x[0].localeCompare(y[0], undefined, { numeric: true }))) await walk(h, `${path}/${name}`, token, root);
+  if (favs && token === scan) await walkFavs(favs, path, token, root);
+}
+// «_Alboms» в корне своей папки — «Избранное» поездок (копии лучших снимков, tools/editor.js и photo-editor): как
+// папка на «_» в общий обход не входит (и в дубликаты — тоже), а каждая её папка встаёт «Избранным» внутрь своей
+// поездки — по метке photo-editor или по имени «<поездка>-Albom»; поездки в папке нет — своей строкой с её именем
+async function walkFavs(store, rootPath, token, root) {
+  const list = [];
+  try { for await (const [name, h] of store.entries()) if (h.kind === "directory" && !/^[._[]/.test(name)) list.push([name, h]); } catch { return; }
+  for (const [name, h] of list.sort((x, y) => x[0].localeCompare(y[0], undefined, { numeric: true }))) {
+    const trip = (await markTrip(h)) || favTrip(name);
+    // поездка где угодно внутри своей папки — по имени папки
+    const at = [...albums.keys()].map((id) => { const i = id.indexOf(`/${trip}`); return i > 0 && id.startsWith(`${rootPath}/`) && /^(\/|$)/.test(id.slice(i + trip.length + 1)) ? id.slice(0, i + trip.length + 1) : ""; })
+      .find(Boolean) || `${rootPath}/${trip}`;
+    await walkFav(h, `${rootPath}/${FAV_ROOT}/${name}`, `${at}/${name}`, token, root);
+  }
+}
+async function walkFav(handle, path, id, token, root) {
+  const files = [], sub = [];
+  try {
+    for await (const [name, h] of handle.entries()) {
+      if (h.kind === "directory") { if (!/^[._[]/.test(name)) sub.push([name, h]); }
+      else if (MEDIA_RE.test(name)) files.push({ name, path: `${path}/${name}`, handle: h, root });
+    }
+  } catch { return; }
+  if (token !== scan) return;
+  const st = found.get(root);
+  if (st) { st.dirs++; st.files += files.length; refresh(); }
+  // рядом уже есть «…-Albom» в самой поездке — отдельной строкой рядом
+  if (files.length) addAlbum(path, handle.name, true, files, [], [], albums.has(id) ? `${id} · ${FAV_ROOT}` : id).fav = true;
+  for (const [name, h] of sub) await walkFav(h, `${path}/${name}`, `${id}/${name}`, token, root);
 }
 
 // ---------- рассказ альбома (подписи-экскурсии, как в travel-earth, Грегори 2026-09-30: «положить текстовые
@@ -216,7 +249,7 @@ function nest(root) {
   }
   // снимки, лежащие прямо в папке поездки, — внутри неё последней строкой
   for (const g of groups.values()) if (albums.has(g.id)) Object.assign(albums.get(g.id), { parent: g.id, title: "Снимки поездки" });
-  for (const a of albums.values()) if (a.parent && /albom$/i.test(a.name)) a.title = "Избранное";
+  for (const a of albums.values()) if (a.parent && (a.fav || /albom$/i.test(a.name))) a.title = "Избранное";
 }
 const kidsOf = (g) => [...groups.values(), ...albums.values()].filter((x) => x.parent === g.id)
   .sort((x, y) => (y.title === "Избранное") - (x.title === "Избранное") || (x.id === g.id) - (y.id === g.id)
@@ -963,12 +996,11 @@ function renderAlbum() {
   const left = h("div", "tr-bar-left");
   const play = btn(PLAYER.play, "Слайд-шоу альбома", () => gallery(a, null, true));
   play.disabled = !a.photos.length;
-  // открыли из трека — стрелка назад в него (Грегори 2026-11-27: «И назад в трек не попасть»)
-  const tb = fromTrack?.album === a.id ? btn(BACK, `Назад в трек «${fromTrack.name}»`, () => emit("track-open", { key: fromTrack.key, ctx, album: { id: a.id, title: a.title } })) : null;
-  left.append(tb || backBtn(a), play, storyBtn(a));
-  // трек из папки альбома — в «Моих треках», стрелка оттуда — назад сюда
+  // стрелка — всегда к своему списку, откуда бы ни пришли (Грегори 2026-11-28: «Не надо назад. Не надо учитывать
+  // откуда зашли. Все одинаково «Треки» «Альбомы»»); трек папки — кнопкой «Трек «…»» и строкой в разделе «Трек»
+  left.append(backBtn(a), play, storyBtn(a));
   for (const t of a.tracks) {
-    const b = btn(trackIcon(20), `Просмотр трека «${t.name.replace(/\.\w+$/, "")}»`, () => emit("track-open", { key: t.key, ctx, album: { id: a.id, title: a.title } }));
+    const b = btn(trackIcon(20), `Трек «${trackName(t)}»`, () => openTrackOf(t));
     b.classList.add("al-track");
     left.append(b);
   }
@@ -1032,7 +1064,7 @@ function renderAlbum() {
   // ролики iPhone (.mov) там, где браузер не умеет HEVC, — сразу подсказка (живые фото иначе молча остаются снимками)
   const iphone = a.photos.some((id) => { const p = photos.get(id); return p.noFrame || (!hevc() && /\.mov$/i.test((p.live || p).name)); });
   const keep = openAlbum === renderedAlbum ? panel.body.scrollTop : 0;
-  panel.body.replaceChildren(bar, facts, pathRow(a), ...(iphone ? [noClipHint()] : []), ...blocks);
+  panel.body.replaceChildren(bar, facts, pathRow(a), ...trackLinks(a), ...(iphone ? [noClipHint()] : []), ...blocks);
   // заново (дочитаны даты) — прокрутка на месте
   panel.body.scrollTop = keep;
   renderedAlbum = openAlbum;
@@ -1251,13 +1283,31 @@ function pathText(id) {
   if (d) return [base || d.name, ...parts.slice(1)].join("\\");
   return parts[0] === SITE_ROOT ? `Сайт: ${parts.join("/")}` : parts.join(" / ");
 }
+// треки папки альбома — строками, как альбомы у трека («Мои треки», раздел «Альбом»)
+const trackName = (t) => t.name.replace(/\.\w+$/, "");
+const openTrackOf = (t) => emit("track-open", { key: t.key, ctx });
+function trackLinks(a) {
+  if (!a.tracks.length) return [];
+  const list = h("div", "tk-albums");
+  for (const t of a.tracks) {
+    const b = h("button", "text-btn tk-album-link al-track-link");
+    b.type = "button";
+    b.innerHTML = trackIcon(20);
+    b.append(trackName(t));
+    b.title = `Открыть трек «${trackName(t)}» в «Моих треках»`;
+    b.addEventListener("click", () => openTrackOf(t));
+    list.append(b);
+  }
+  return [h("div", "pb-sub tk-section", a.tracks.length > 1 ? `Треки · ${a.tracks.length}` : "Трек"), list];
+}
 function pathRow(x) {
   const row = h("div", "al-path");
-  const text = h("span", "al-path-text", pathText(x.id));
+  const where = x.dir || x.id; // «Избранное» из «_Alboms» стоит в поездке, а лежит в «_Alboms»
+  const text = h("span", "al-path-text", pathText(where));
   text.title = text.textContent;
   row.append(text);
   const d = dirs.find((y) => y.name === rootOf(x));
-  if (d) row.append(btn(COPY, "Скопировать полный путь к папке — вставьте его в адресную строку Проводника", async () => { await copyPath(d, x.id.split("/").slice(1)); text.textContent = pathText(x.id); }));
+  if (d) row.append(btn(COPY, "Скопировать полный путь к папке — вставьте его в адресную строку Проводника", async () => { await copyPath(d, where.split("/").slice(1)); text.textContent = pathText(where); }));
   return row;
 }
 function whereBox(folders) {
@@ -1539,26 +1589,23 @@ on("track-photos-wanted", async ({ albumId, from, to, ctx: c, reply }) => {
   reply(out);
 }, { replay: false });
 
-// из трека — альбом (его папки или снимка на треке); from — трек, «Назад в трек». Панель открывается сразу:
+// из трека — альбом (его папки или снимка на треке). Панель открывается сразу:
 // большая папка обходится долго, а без доступа к папкам после перезапуска браузера альбома нет вовсе (Грегори
 // 2026-11-27: «После нажатия альбом не читается») — строка хода или «Открыть доступ», альбом — как только его
 // папка пройдена
-let fromTrack = null, albumWait = 0, waitingFor = null;
-on("album-open", async ({ id, title, ctx: c, from }) => {
+let albumWait = 0, waitingFor = null;
+on("album-open", async ({ id, title, ctx: c }) => {
   ctx = c;
   wire();
-  fromTrack = from ? { ...from, album: id } : null;
   const run = ++albumWait;
   if (!albums.has(id)) {
     let over = false;
     load(c).catch(() => {}).finally(() => { over = true; });
     openCountry(currentCountry);
     panel.setTitle(title || "Альбом");
-    const bar = h("div", "pb-bar");
-    if (from) bar.append(btn(BACK, `Назад в трек «${from.name}»`, () => emit("track-open", { key: from.key, ctx, album: { id, title } })));
     const why = h("p", "pb-hint", "Открываю альбом…");
     const ask = needsAccess && dirs.length ? [accessRow()] : [];
-    panel.body.replaceChildren(bar, ...ask, why, h("p", "pb-hint al-progress", progress()));
+    panel.body.replaceChildren(...ask, why, h("p", "pb-hint al-progress", progress()));
     // доступ дадут — обход заново, альбом всё равно откроется; все альбомы известны, как только папки обойдены
     waitingFor = id;
     while (!albums.has(id)) {
@@ -1579,7 +1626,6 @@ on("album-open", async ({ id, title, ctx: c, from }) => {
 }, { replay: false });
 
 panel.onClose(() => {
-  fromTrack = null;
   albumWait++;
   waitingFor = null;
   dupView = false;

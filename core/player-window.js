@@ -5,11 +5,15 @@
 // открыто — поднять, музыка не прерывается); на телефоне и в приложении — во весь экран поверх карты: «Свернуть»
 // прячет его, музыка играет дальше. Кнопка светится, пока играет
 import { isMobile } from "./modules.js";
+import { backable } from "./back.js";
 
 export const NOTE = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>';
 const URL_ = "player.html";
 
 let frame = null, playing = false, song = "", ch = null;
+// открыт поверх карты — «Назад» телефона его сворачивает (музыка играет дальше)
+let back = null;
+const hide = () => { if (frame) frame.hidden = true; if (back) { const d = back; back = null; d(); } };
 const listeners = new Set();
 const changed = () => { for (const f of listeners) f(); };
 export const onPlayer = (f) => listeners.add(f);
@@ -22,6 +26,7 @@ const overlay = () => {
     document.body.append(frame);
   }
   frame.hidden = false;
+  back ??= backable(() => { back = null; if (frame) frame.hidden = true; changed(); });
   frame.focus();
   changed();
 };
@@ -37,14 +42,14 @@ export function openPlayer() {
 // крестик «Снять всё» у кнопки «Плеер Atlas» — пауза (окно остаётся)
 export function stopPlayer() {
   ch?.postMessage({ stop: true });
-  if (frame) frame.hidden = true;
+  hide();
   changed();
 }
 
 addEventListener("message", (e) => {
   if (e.origin !== location.origin || !frame || e.source !== frame.contentWindow) return;
-  if (e.data?.player === "hide") frame.hidden = true;
-  else if (e.data?.player === "close") { frame.remove(); frame = null; playing = false; }
+  if (e.data?.player === "hide") hide();
+  else if (e.data?.player === "close") { hide(); frame.remove(); frame = null; playing = false; }
   changed();
 });
 if ("BroadcastChannel" in window) {

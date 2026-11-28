@@ -14,6 +14,9 @@
   body {
     display: grid;
     grid-template-rows: auto 1fr auto;
+    /* по ширине экрана: шапка и полоса внизу не растягивают страницу (Грегори 2026-11-28: «Из плеера на телефоне
+       не выйти» — «Свернуть» и «Закрыть» уезжали за правый край) */
+    grid-template-columns: minmax(0, 1fr);
     background: #1b1b1f;
     color: #e8e8ec;
     font-family: "Poppins", system-ui, sans-serif;
@@ -43,6 +46,8 @@
   /* шапка: название, поиск, папка, файлы, YouTube Music; в приложении — свернуть и закрыть */
   .head { display: flex; align-items: center; gap: 4px; padding: max(8px, env(safe-area-inset-top)) 8px 8px; background: #26262c; }
   .head h1 { margin: 0 6px 0 4px; font-size: 15px; font-weight: 600; }
+  /* узкий экран — без названия: место поиску */
+  @media (max-width: 480px) { .head h1 { display: none; } .head { gap: 0; } }
   .find {
     flex: 1;
     min-width: 0;

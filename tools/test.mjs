@@ -1453,7 +1453,7 @@ try {
     await run(closeLayers);
 
     // своя папка с поездкой (выдуманная, в памяти): поездка с днями-подпапками — одной строкой в стране,
-    // внутри — «Избранное» (-Albom) первым, дни по порядку папок, снимки самой папки поездки — последними, «[Originals]» пропущены; назад — в поездку.
+    // внутри — «Избранное» (из «_Alboms» в корне: метка photo-editor ведёт в поездку) первым, «_Deleted» не читается, дни по порядку папок, снимки самой папки поездки — последними, «[Originals]» пропущены; назад — в поездку.
     // В «Риге» — живое фото (r.jpg + r.mov) и ролик v.mp4 (tools/test-clip.mp4: 1 с, 64×48, внутри дата 1.01.2024; место из ролика проверено на настоящих роликах iPhone — здесь оно увело бы «Ригу» в другую страну)
     if (!PHONE) {
       const gear = settingsToggle;
@@ -1476,9 +1476,11 @@ try {
         const trip = "20230625-0716 (Travel) Испания";
         window.showDirectoryPicker = async () => folder("Фото", [
           folder(trip, [file("0.jpg"), folder("20230626 Варшава", [file("3.jpg"), folder("[Originals]", [file("3.jpg")])]),
-            folder("20230625 Таллин", [file("1.jpg"), file("2.jpg")]), folder(trip + "-Albom", [file("1.jpg")])]),
+            folder("20230625 Таллин", [file("1.jpg"), file("2.jpg")])]),
           folder("20240101 Рига", [file("r.jpg"), file("r.mov"), file("v.mp4"),
-            file("Рига.txt", new Blob([["# Прогулка по Риге", "", "Домский собор и старый город.", "", "r.jpg", "Вид на старый город"].join(String.fromCharCode(10))]))]), folder("Music", [file("a.m4a")])]);
+            file("Рига.txt", new Blob([["# Прогулка по Риге", "", "Домский собор и старый город.", "", "r.jpg", "Вид на старый город"].join(String.fromCharCode(10))]))]), folder("Music", [file("a.m4a")]),
+          folder("_Alboms", [folder("Испания любимое", [file(".photo-editor-album.json", new Blob([JSON.stringify({ tripName: trip })])), file("1.jpg")])]),
+          folder("_Deleted", [folder("Старое", [file("x.jpg")])])]);
         window.testFs = { file, folder };
         return true; })()`);
       await run(gear);
@@ -1558,6 +1560,13 @@ try {
         kids: [...document.querySelectorAll(".al-row .tr-row-title")].map((r) => r.textContent) })`);
       check("альбомы: поездка открыта — «Избранное» первым, дни по порядку, «Снимки поездки» последними",
         rows.some((r) => /^Испания4 альб\. · 4 фото/.test(r)) && JSON.stringify(inTrip.kids) === JSON.stringify(["Избранное", "Таллин", "Варшава", "Снимки поездки"]), JSON.stringify({ rows, inTrip }));
+      // «Избранное» из «_Alboms»: стоит в поездке, путь — где лежит на самом деле
+      await run(`document.querySelectorAll(".al-row")[0].click(); true`);
+      await sleep(400);
+      const favPath = await run(`document.querySelector('[data-panel="albums"] .al-path-text')?.textContent || ""`);
+      check("альбомы: «Избранное» из «_Alboms» — в своей поездке, путь — в «_Alboms»", favPath === "Фото\\_Alboms\\Испания любимое", favPath);
+      await run(`document.querySelector('[data-panel="albums"] .pb-bar .pb-btn').click(); true`);
+      await sleep(400);
       await run(`document.querySelectorAll(".al-row")[2].click(); true`);
       await sleep(400);
       const day = await run(`({ open: ${as}.open, back: document.querySelector('[data-panel="albums"] .pb-btn').title, cells: document.querySelectorAll(".al-cell").length })`);
@@ -1667,7 +1676,7 @@ try {
           check("слайд-шоу: «Слайд-шоу альбома» — показ сразу, плеер (во весь экран, назад, дальше, стоп, плей), по кругу через живое фото и ролик, музыка из «Music», кнопка останавливает",
             s0?.on && s1.on && s1.full && s1.btns === "full-btn back-btn fwd-btn stop-btn play-btn" && seen.has("1 / 2") && seen.has("2 / 2") && s1.music && !s2.on, JSON.stringify({ s0, s1, s2, seen: [...seen] }));
           // правка снимка (tools/editor.js): r.jpg своей папки — карандаш активен; поворот на 3° —
-          // «Сохранить»: исходник в «[Originals]», снимок переписан (обрезан по рамке), копия в «…-Albom»
+          // «Сохранить»: исходник в «[Originals]», снимок переписан (обрезан по рамке), копия — в «_Alboms/<поездка>-Albom» с меткой photo-editor
           // поездки; «Оригинал» — снимок как был, копии убраны
           await srun(`(async () => { window.confirm = () => true; const t = [...document.querySelectorAll(".thumb")].findIndex((b) => b.title === "Рига"); return true; })()`);
           await srun(`(() => { const i = [...document.querySelectorAll(".thumb")].findIndex((b, k) => k === 0); document.querySelectorAll(".thumb")[i].click(); return true; })()`);
@@ -1694,11 +1703,12 @@ try {
           const fsState = `(async () => { const root = atlasGalleryRoots()[0], riga = root.items.find((i) => i.name === "20240101 Рига");
             const img = riga.items.find((i) => i.name === "r.jpg"), bmp = await createImageBitmap(img.data);
             return { size: [bmp.width, bmp.height], orig: !!riga.items.find((i) => i.name === "[Originals]")?.items.find((i) => i.name === "r.jpg"),
-              fav: riga.items.find((i) => /-Albom$/.test(i.name))?.items.map((i) => i.name) || null }; })()`;
+              fav: root.items.find((i) => i.name === "_Alboms")?.items.find((i) => i.name === "20240101 Рига-Albom")?.items.map((i) => i.name).filter((n) => n !== ".photo-editor-album.json") || null,
+              mark: await root.items.find((i) => i.name === "_Alboms")?.items.find((i) => i.name === "20240101 Рига-Albom")?.items.find((i) => i.name === ".photo-editor-album.json")?.data.text() }; })()`;
           const saved = await run(fsState);
-          check("правка: карандаш у своего снимка, поворот на 3° — сохранено: исходник в «[Originals]», снимок обрезан по рамке, копия в «…-Albom»",
+          check("правка: карандаш у своего снимка, поворот на 3° — сохранено: исходник в «[Originals]», снимок обрезан по рамке, копия в «_Alboms/20240101 Рига-Albom» с меткой",
             e0.enabled && e1.open && e1.bar && e1.tools === 18 && e1.save && e1.nav === "none" && e2.dirty && !e2.save && e2.label === "3,0°"
-            && saved.orig && saved.size[0] < 400 && saved.size[0] > 340 && JSON.stringify(saved.fav) === '["r.jpg"]', JSON.stringify({ e0, e1, e2, saved }));
+            && saved.orig && saved.size[0] < 400 && saved.size[0] > 340 && JSON.stringify(saved.fav) === '["r.jpg"]' && JSON.parse(saved.mark || "{}").tripName === "20240101 Рига", JSON.stringify({ e0, e1, e2, saved }));
           await srun(`document.querySelector(".edit-btn").click(); true`);
           for (let i = 0; i < 20 && !(await srun(`galleryEditor.state().open`)); i++) await sleep(300);
           const e3 = await srun(`({ ...galleryEditor.state(), restore: document.querySelector(".edit-restore").disabled })`);
@@ -1707,7 +1717,7 @@ try {
           const back = await run(fsState);
           await sleep(500);
           back.shown = await srun(`document.querySelector(".stage img").naturalWidth`);
-          check("правка: «Оригинал» — снимок как был и виден в галерее, «[Originals]» и копия в «…-Albom» убраны", e3.hasOriginal && !e3.restore
+          check("правка: «Оригинал» — снимок как был и виден в галерее, «[Originals]» и копия в «_Alboms» убраны", e3.hasOriginal && !e3.restore
             && back.size[0] === 400 && back.shown === 400 && !back.orig && JSON.stringify(back.fav) === "[]", JSON.stringify({ e3, back }));
           // рамка кадрирования: «Кадр» → «1:1» — квадрат во всю высоту; уголок тянется (мышью), рамка
           // двигается и упирается в край снимка; «Сохранить» — квадратный снимок
@@ -1930,7 +1940,7 @@ try {
             && ms.tail && ms.meta.date === "2022:03:04 05:06:07" && ms.meta.camera === "Тест Камера" && Math.abs(ms.meta.gps?.[0] - 59.437) < 1e-5 && Math.abs(ms.meta.gps?.[1] - 24.7536) < 1e-5
             && mf[0] === "2022-03-04T05:06:07" && mf[1] === "Тест Камера" && mf[2] === "59.437000, 24.753600", JSON.stringify({ bad, mi, ms, mf }));
           // «В Избранное»: снимок там (копия от правки) — звезда жёлтая; щелчок убирает, ещё щелчок — снова там
-          const favs = `(atlasGalleryRoots()[0].items.find((i) => i.name === "20240101 Рига").items.find((i) => /-Albom$/.test(i.name))?.items.map((i) => i.name) || [])`;
+          const favs = `(atlasGalleryRoots()[0].items.find((i) => i.name === "_Alboms")?.items.find((i) => i.name === "20240101 Рига-Albom")?.items.map((i) => i.name) || [])`;
           const starOn = `document.querySelector(".edit-info-acts .edit-tool").classList.contains("on")`;
           const f0 = { on: await srun(starOn), fav: await run(favs) };
           await srun(`document.querySelector(".edit-info-acts .edit-tool").click(); true`);
@@ -1940,20 +1950,20 @@ try {
           for (let i = 0; i < 20 && !(await srun(starOn)); i++) await sleep(300);
           const f2 = { on: await srun(starOn), fav: await run(favs) };
           check("сведения: звезда — в Избранное и обратно", f0.on && f0.fav.includes("r.jpg") && !f1.on && !f1.fav.includes("r.jpg") && f2.on && f2.fav.includes("r.jpg"), JSON.stringify({ f0, f1, f2 }));
-          // «Удалить»: живое фото (снимок и ролик) — в «[Удалённые]» тем же путём, из ленты галереи и из альбома
+          // «Удалить»: живое фото (снимок и ролик) — в «_Deleted» тем же путём, из ленты галереи и из альбома
           const n0 = { thumbs: await srun(`document.querySelectorAll(".thumb").length`), photos: (await run(as)).photos };
           await srun(`document.querySelectorAll(".edit-info-acts .edit-tool")[1].click(); true`);
           for (let i = 0; i < 20 && (await srun(`document.querySelectorAll(".thumb").length`)) === n0.thumbs; i++) await sleep(300);
           const del = await run(`(() => { const root = atlasGalleryRoots()[0], names = (d) => d?.items.map((i) => i.name) || null;
-            const bin = root.items.find((i) => i.name === "[Удалённые]");
-            return { riga: names(root.items.find((i) => i.name === "20240101 Рига")).filter((n) => !n.startsWith("[") && !/-Albom$/.test(n)), bin: names(bin?.items.find((i) => i.name === "20240101 Рига")),
+            const bin = root.items.find((i) => i.name === "_Deleted");
+            return { riga: names(root.items.find((i) => i.name === "20240101 Рига")).filter((n) => !n.startsWith("[")), bin: names(bin?.items.find((i) => i.name === "20240101 Рига")),
               photos: ${as}.photos }; })()`);
           const g = await srun(`({ thumbs: document.querySelectorAll(".thumb").length, open: galleryEditor.state().open })`);
-          check("сведения: «Удалить» — снимок и ролик живого фото в «[Удалённые]», из галереи и альбома убран",
+          check("сведения: «Удалить» — снимок и ролик живого фото в «_Deleted», из галереи и альбома убран",
             JSON.stringify(del.riga) === '["v.mp4","Рига.txt"]' && JSON.stringify(del.bin?.slice().sort()) === '["r.jpg","r.mov"]' && del.photos === n0.photos - 1 && g.thumbs === n0.thumbs - 1 && !g.open, JSON.stringify({ n0, del, g }));
           // вернуть как было — для проверок дальше (папки обойдутся заново, когда галерею закроют)
-          await run(`(() => { const root = atlasGalleryRoots()[0], riga = root.items.find((i) => i.name === "20240101 Рига"), bin = root.items.findIndex((i) => i.name === "[Удалённые]");
-            riga.items.unshift(...root.items[bin].items[0].items); root.items.splice(bin, 1); atlasGalleryRescan(); return true; })()`);
+          await run(`(() => { const root = atlasGalleryRoots()[0], riga = root.items.find((i) => i.name === "20240101 Рига"), bin = root.items.find((i) => i.name === "_Deleted").items;
+            const k = bin.findIndex((i) => i.name === "20240101 Рига"); riga.items.unshift(...bin[k].items); bin.splice(k, 1); atlasGalleryRescan(); return true; })()`);
           // ×2 (tools/upscale.js, нейросеть с CDN): полоса 300×30 — два куска по ширине → 600×60, цвет тот же
           const up = await srun(`(async () => { try { const { upscale } = await import("./tools/upscale.js");
             const c = Object.assign(document.createElement("canvas"), { width: 300, height: 30 }), x = c.getContext("2d"); x.fillStyle = "#c63"; x.fillRect(0, 0, 300, 30);
@@ -2065,7 +2075,7 @@ try {
       const trip = "20230625-0716 (Travel) Испания";
       check("повторы: «Убрать лишние копии» — остался один снимок из альбома, где снимков больше, похожие — на месте",
         JSON.stringify(d2.moved) === JSON.stringify([`[Повторы]/${trip}/0.jpg`, `[Повторы]/${trip}/20230625 Таллин/2.jpg`, `[Повторы]/${trip}/20230626 Варшава/3.jpg`])
-        && JSON.stringify(d2.jpgs) === JSON.stringify([`${trip}/20230625 Таллин/1.jpg`, `${trip}/${trip}-Albom/1.jpg`]) && d2.same === 0 && d2.like === 0 && d2.facts === "Одинаковых файлов нет",
+        && JSON.stringify(d2.jpgs) === JSON.stringify([`${trip}/20230625 Таллин/1.jpg`, "_Alboms/Испания любимое/1.jpg"]) && d2.same === 0 && d2.like === 0 && d2.facts === "Одинаковых файлов нет",
         JSON.stringify(d2));
       await run(exitMode);
       await run(closeLayers);
@@ -2113,8 +2123,9 @@ try {
       await sleep(300);
 
       // трек в папке со снимками (выдуманный, Пирита): «Поход» — снимок без места и walk.gpx, «Только трек» —
-      // папка с одним GPX, тоже альбом. Место альбома — из трека, в шапке — «Просмотр трека»; трек открывается
-      // в «Моих треках», стрелка — назад в альбом; правка пишется в файл, исходник — в «[Originals]»
+      // папка с одним GPX, тоже альбом. Место альбома — из трека, в шапке — «Трек «…»» и раздел «Трек»; трек открывается
+      // в «Моих треках», там — «Альбом «…»»; стрелки — всегда к своему списку (Грегори 2026-11-28: «Не надо назад. Не надо
+      // учитывать откуда зашли»); правка пишется в файл, исходник — в «[Originals]»
       if (mods.some((m) => m.id === "content/tracks")) {
         const walk = (name, lat) => `<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="test"><metadata><name>${name}</name></metadata><trk><trkseg>${
           Array.from({ length: 21 }, (_, i) => `<trkpt lat="${lat}" lon="${(24.83 + i * 0.000585).toFixed(6)}"><ele>5</ele><time>${new Date(Date.UTC(2024, 4, 5, 9, 0, i * 10)).toISOString()}</time></trkpt>`).join("")}</trkseg></trk></gpx>`;
@@ -2135,18 +2146,19 @@ try {
         await run(`${am}.openFirst("Поход")`);
         await sleep(800);
         const g1 = await run(`({ ...${as}, facts: document.querySelector(".al-facts").textContent, btn: document.querySelector(".al-track")?.title,
+          rows: [...document.querySelectorAll(".al-track-link")].map((b) => b.textContent),
           lines: atlas.map.getSource("albums-tracks")?.serialize().data.features.length,
           path: document.querySelector('[data-panel="albums"] .al-path-text')?.textContent || "", copy: !!document.querySelector('[data-panel="albums"] .al-path button') })`);
-        check("альбомы: GPX в папке — альбом и без снимков, на карте — только его линия, в шапке «Просмотр трека»; полный путь папки с кнопкой копирования",
-          g1.tracks === 2 && g1.open === "Поход" && /^1 фото · 1 трек/.test(g1.facts) && g1.btn === "Просмотр трека «walk»" && g1.lines === 1
+        check("альбомы: GPX в папке — альбом и без снимков, на карте — только его линия, в шапке «Трек «walk»» и раздел «Трек»; полный путь папки с кнопкой копирования",
+          g1.tracks === 2 && g1.open === "Поход" && /^1 фото · 1 трек/.test(g1.facts) && g1.btn === "Трек «walk»" && JSON.stringify(g1.rows) === '["walk"]' && g1.lines === 1
           && /Треки.*20240505 Поход/.test(g1.path) && g1.copy, JSON.stringify(g1));
         await run(`document.querySelector(".al-track").click(); true`);
         await sleep(1200);
         const tbar = `[...document.querySelectorAll('[data-panel="tracks"] .pb-bar .pb-btn')].map((b) => b.title || b.dataset.tip || "")`;
         const g2 = await run(`({ ...${ts}.stats(), panel: !document.querySelector('[data-panel="tracks"]').hidden, albums: !document.querySelector('[data-panel="albums"]').hidden, bar: ${tbar},
           links: [...document.querySelectorAll('[data-panel="tracks"] .tk-album-link')].map((b) => b.textContent), path: document.querySelector('[data-panel="tracks"] .al-path-text')?.textContent || "" })`);
-        check("треки: «Просмотр трека» — трек альбома в «Моих треках», стрелка — назад в альбом, без «Удалить»; раздел «Альбом» со ссылкой, полный путь",
-          g2.panel && !g2.albums && g2.open === "Поход у моря" && g2.bar[0] === "Назад в альбом «Поход»" && !g2.bar.some((t) => /^Удалить/.test(t)) && g2.tracks === 0 && g2.albumTracks === 2
+        check("треки: «Трек «…»» — трек альбома в «Моих треках», стрелка — ко всем трекам, рядом «Альбом «Поход»», без «Удалить»; раздел «Альбом» со ссылкой, полный путь",
+          g2.panel && !g2.albums && g2.open === "Поход у моря" && g2.bar[0] === "Ко всем трекам" && g2.bar[1] === "Альбом «Поход»" && !g2.bar.some((t) => /^Удалить/.test(t)) && g2.tracks === 0 && g2.albumTracks === 2
           && g2.links.length === 1 && g2.links[0].includes("Поход") && /Треки.*20240505 Поход.*walk\.gpx/.test(g2.path), JSON.stringify(g2));
         // фото на треке по времени: снимок 09:01:40 — посередине трека (точка 10 из 20): кружок на карте,
         // чёрточка на графике, лента «Фото на треке» под графиком; щелчок — снимок выбран, белая точка на треке
@@ -2169,26 +2181,19 @@ try {
             back: !!document.querySelector('[data-panel="tracks"] .tk-revert, [data-panel="tracks"] [title^="Вернуть"]') }; })()`);
         check("треки: правка трека альбома — в его файл, исходник — в «[Originals]»",
           g3.now.includes("<name>Поход к маяку</name>") && g3.orig?.includes("<name>Поход у моря</name>"), JSON.stringify({ ...g3, now: g3.now.slice(0, 300) }));
-        await run(`document.querySelector('[data-panel="tracks"] .pb-bar .pb-btn').click(); true`);
+        await run(`[...document.querySelectorAll('[data-panel="tracks"] .pb-bar .pb-btn')].find((b) => (b.title || b.dataset.tip) === "Альбом «Поход»").click(); true`);
         await sleep(1000);
         const g4 = await run(`({ ...${as}, panel: !document.querySelector('[data-panel="albums"]').hidden, tracks: !document.querySelector('[data-panel="tracks"]').hidden, here: location.protocol,
           back: document.querySelector('[data-panel="albums"] .pb-bar .pb-btn')?.title })`);
-        // из альбома — «Назад в трек» (Грегори 2026-11-27: «И назад в трек не попасть»)
-        await run(`document.querySelector('[data-panel="albums"] .pb-bar .pb-btn').click(); true`);
-        await sleep(1000);
-        const g4b = await run(`({ ...${ts}.stats(), bar: ${tbar} })`);
-        check("альбом из трека: «Назад в трек» возвращает в трек, а там — снова «Назад в альбом»",
-          g4.back === "Назад в трек «Поход к маяку»" && g4b.open === "Поход к маяку" && g4b.bar[0] === "Назад в альбом «Поход»", JSON.stringify({ back: g4.back, g4b }));
-        await run(`document.querySelector('[data-panel="tracks"] .pb-bar .pb-btn').click(); true`);
-        await sleep(1000);
         // смена панелей не сдвигает историю браузера (раньше «альбом → трек → альбом» уводило со страницы)
         await run(exitMode);
         await sleep(500);
         g4.after = await run(`location.protocol`);
-        check("треки: стрелка — назад в альбом, страница на месте", g4.panel && !g4.tracks && g4.open === "Поход" && g4.here === "http:" && g4.after === "http:", JSON.stringify(g4));
+        check("треки: «Альбом «Поход»» — альбом трека, в нём стрелка — к альбомам, как всегда; страница на месте",
+          g4.panel && !g4.tracks && g4.open === "Поход" && /^К альбомам/.test(g4.back) && g4.here === "http:" && g4.after === "http:", JSON.stringify(g4));
         await run(exitMode);
         await run(closeLayers);
-        // в «Моих треках» — раздел «Из альбомов» с названием альбома, кнопка «Открыть альбом»
+        // в «Моих треках» — раздел «Из альбомов» с названием альбома, кнопка «Альбом «…»»
         await run(openLayers("content/tracks"));
         await sleep(600);
         await run(`${itemFor("Все треки (2)")}?.click(); true`);
@@ -2198,12 +2203,12 @@ try {
         await run(`[...document.querySelectorAll('[data-panel="tracks"] .tk-album-row')].find((r) => r.textContent.includes("Один трек")).click(); true`);
         await sleep(800);
         g5.bar = await run(tbar);
-        await run(`[...document.querySelectorAll('[data-panel="tracks"] .pb-bar .pb-btn')].find((b) => (b.title || b.dataset.tip) === "Открыть альбом «Только трек»")?.click(); true`);
+        await run(`[...document.querySelectorAll('[data-panel="tracks"] .pb-bar .pb-btn')].find((b) => (b.title || b.dataset.tip) === "Альбом «Только трек»")?.click(); true`);
         await sleep(1000);
         g5.album = await run(`({ open: ${as}.open, back: document.querySelector('[data-panel="albums"] .pb-bar .pb-btn')?.title })`);
-        check("треки: «Из альбомов» — треки папок со снимками, у трека — «Открыть альбом», он открывается, в нём — «Назад в трек»",
-          g5.head === "Из альбомов" && g5.rows.length === 2 && g5.rows.some((r) => r.includes("Поход к маяку") && r.includes("Поход")) && g5.bar[0] === "Ко всем трекам" && g5.bar[1] === "Открыть альбом «Только трек»"
-          && g5.album.open === "Только трек" && g5.album.back === "Назад в трек «Один трек»", JSON.stringify(g5));
+        check("треки: «Из альбомов» — треки папок со снимками, у трека — «Альбом «…»», он открывается, в нём — стрелка к альбомам",
+          g5.head === "Из альбомов" && g5.rows.length === 2 && g5.rows.some((r) => r.includes("Поход к маяку") && r.includes("Поход")) && g5.bar[0] === "Ко всем трекам" && g5.bar[1] === "Альбом «Только трек»"
+          && g5.album.open === "Только трек" && /^К альбомам/.test(g5.album.back), JSON.stringify(g5));
         await run(exitMode);
         await run(closeLayers);
         await run(gear);
@@ -2343,12 +2348,19 @@ try {
       return { ...w.atlasPlayer.stats(), songs, bar: !d.querySelector(".bar").hidden, barTitle: d.querySelector(".bar .meta b")?.textContent,
         yt: d.querySelector('.album-btns a')?.href || "" }; })()`);
     await shot("65-player-album");
-    const pl3 = await run(`(async () => { const d = ${pl}.document, f = document.querySelector(".player-frame");
-      d.querySelector('.head .btn[title^="Свернуть"]').click(); await new Promise((r) => setTimeout(r, 200)); const hidden = f.hidden;
-      document.querySelector(".player-toggle").click(); await new Promise((r) => setTimeout(r, 400));
-      document.querySelector('.wheel-player .layers-circle[data-key="player/atlas"]').click(); await new Promise((r) => setTimeout(r, 200)); const back = !f.hidden;
-      d.querySelector('.head .btn[title="Закрыть плеер"]').click(); await new Promise((r) => setTimeout(r, 200));
-      return { hidden, back, gone: !document.querySelector(".player-frame") }; })()`);
+    // «Свернуть» и «Закрыть» — в пределах окна (Грегори 2026-11-28: «Из плеера на телефоне не выйти» — шапка с полосой
+    // раздвигали страницу шире экрана); «Назад» телефона прячет плеер, как «Свернуть»
+    const pl3 = await run(`(async () => { const d = ${pl}.document, f = document.querySelector(".player-frame"), w8 = (t) => new Promise((r) => setTimeout(r, t));
+      const reopen = async () => { document.querySelector(".player-toggle").click(); await w8(400);
+        document.querySelector('.wheel-player .layers-circle[data-key="player/atlas"]').click(); await w8(300); };
+      const fit = ['.head .btn[title^="Свернуть"]', '.head .btn[title="Закрыть плеер"]'].every((q) => { const r = d.querySelector(q).getBoundingClientRect();
+        return r.width > 0 && r.left >= 0 && r.right <= ${pl}.innerWidth + 1; }) && d.documentElement.scrollWidth <= ${pl}.innerWidth + 1;
+      d.querySelector('.head .btn[title^="Свернуть"]').click(); await w8(200); const hidden = f.hidden;
+      await reopen(); const back = !f.hidden;
+      history.back(); await w8(600); const byBack = f.hidden;
+      await reopen(); const again = !f.hidden;
+      d.querySelector('.head .btn[title="Закрыть плеер"]').click(); await w8(200);
+      return { fit, hidden, back, byBack, again, gone: !document.querySelector(".player-frame") }; })()`);
     const plAlbums = plWay === "folder" ? "Б|Группа|1,Первый|Певец|2|обложка" : "Выбранные песни|Группа|1,Первый|Певец|2|обложка";
     await run(closePlayerDrum);
     check("плееры: четвёртая кнопка под «Слоями» — барабан плееров (Atlas, APlayer, Amplitude, YouTube Music, Spotify); «Плеер Atlas» на компьютере — своё окно player.html (окна запрещены — поверх карты)",
@@ -2359,7 +2371,8 @@ try {
       pl1.albums.join() === plAlbums && pl1.cards === 2 && pl1.covers === 1 && pl2.view === "Первый" && pl2.songs.join() === "Два,Раз"
       && pl2.now === "Два" && pl2.meta === "Два|Первый|1" && pl2.bar && pl2.barTitle === "Два" && /music\.youtube\.com\/search\?q=/.test(pl2.yt),
       JSON.stringify({ plWay, pl1, pl2 }));
-    check("плеер поверх карты: «Свернуть» прячет, кнопка возвращает, «Закрыть» убирает", pl3.hidden && pl3.back && pl3.gone, JSON.stringify(pl3));
+    check("плеер поверх карты: «Свернуть» и «Закрыть» в пределах окна; «Свернуть» и «Назад» прячут, кнопка возвращает, «Закрыть» убирает",
+      pl3.fit && pl3.hidden && pl3.back && pl3.byBack && pl3.again && pl3.gone, JSON.stringify(pl3));
   }
 
   // мои треки: выдуманный трек (не настоящий — личное в репозиторий не кладём): 2 км на восток вдоль

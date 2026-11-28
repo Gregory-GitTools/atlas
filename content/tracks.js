@@ -70,7 +70,7 @@ async function getTrack(id) {
 
 // ---------- треки из альбомов ----------
 let albumIndex = []; // [{ key, name, file, handle, dir, root, albumId, albumTitle }] — от «Моих альбомов»
-let albumsAsked = false, cameFrom = null; // cameFrom — трек открыли из альбома: { key, album: { id, title } }, стрелка назад — туда
+let albumsAsked = false;
 const ORIGINALS = "[Originals]";
 const fromAlbum = (id) => albumIndex.find((e) => e.key === id);
 const backupOf = async (e) => { try { return await (await (await e.dir.getDirectoryHandle(ORIGINALS)).getFileHandle(e.file)).getFile(); } catch { return null; } };
@@ -131,21 +131,19 @@ on("album-tracks", (list) => {
   if (!shown) return;
   showOnMap(true).then(() => { if (isOpen("tracks") && !openId) renderList(); });
 });
-// альбом: «Просмотр трека» — этот трек, стрелка назад — в альбом
-on("track-open", async ({ key, ctx: c, album }) => {
+// альбом: «Трек «…»» — этот трек (стрелка в нём — ко всем трекам, как всегда)
+on("track-open", async ({ key, ctx: c }) => {
   ctx = c;
   wire();
   await load();
-  const e = fromAlbum(key);
-  cameFrom = { key, album: album || (e && { id: e.albumId, title: e.albumTitle }) };
   panel.open();
   setSearchMode(MODE);
   emit("module", { id: "content/tracks", on: true });
   await showOnMap(true);
   openTrack(key);
 }, { replay: false });
-// альбом — его папки или снимка на треке; оттуда стрелка «Назад в трек»
-const toAlbum = (id, title, t) => emit("album-open", { id, title, ctx, from: t ? { key: t.id, name: t.name } : null });
+// альбом — его папки или снимка на треке (стрелка в нём — к своему списку, как всегда)
+const toAlbum = (id, title) => emit("album-open", { id, title, ctx });
 const load = () => (loading ??= cacheGet("tracks/index").then((x) => { index = x || []; }).catch(() => {}));
 
 async function addFiles(files) {
@@ -656,7 +654,6 @@ function renderList(query = searchText) {
   panel.setTitle(q ? "Найденные треки" : "Мои треки");
   panel.setIcon();
   listButtons(true);
-  cameFrom = null;
   // «Открыть трек…» убрана (Грегори 2026-11-09: «убираем… с меню треков указания на папку», «закомментируй»):
   // треки — из папок со снимками; файл можно и перетащить на карту
   const nodes = [/* openButton() */ ...recRows()];
@@ -1407,12 +1404,8 @@ async function openTrack(id, keep = false) {
   const bar = h("div", "pb-bar");
   const left = h("div", "tr-bar-left");
   const e = t.album;
-  const came = cameFrom?.key === id && cameFrom.album;
-  if (came) left.append(btn(BACK, `Назад в альбом «${came.title}»`, () => toAlbum(came.id, came.title, t)));
-  else {
-    left.append(btn(BACK, "Ко всем трекам", () => renderList()));
-    if (e) left.append(btn(svg(ALBUM_D, 20), `Открыть альбом «${e.albumTitle}»`, () => toAlbum(e.albumId, e.albumTitle, t)));
-  }
+  left.append(btn(BACK, "Ко всем трекам", () => renderList()));
+  if (e) left.append(btn(svg(ALBUM_D, 20), `Альбом «${e.albumTitle}»`, () => toAlbum(e.albumId, e.albumTitle)));
   const right = h("div", "tr-bar-left");
   const undo = btn(UNDO, "Назад — отменить последнюю правку", async () => {
     const step = history.get(id).pop();
@@ -1655,8 +1648,8 @@ function pickPhoto(x, popup = false) {
     a.type = "button";
     a.innerHTML = svg(ALBUM_D, 18);
     a.append(`Альбом «${x.albumTitle}»`);
-    a.title = "Открыть альбом снимка (оттуда — назад в трек)";
-    a.addEventListener("click", () => toAlbum(x.albumId, x.albumTitle, t));
+    a.title = "Открыть альбом снимка";
+    a.addEventListener("click", () => toAlbum(x.albumId, x.albumTitle));
     box.append(a);
   } else box.append(h("div", "popup-row", "Галерея телефона"));
   box.append(h("div", "popup-sub", [clock(x.t), x.name].filter(Boolean).join(" · ")));
@@ -1664,7 +1657,7 @@ function pickPhoto(x, popup = false) {
     .setLngLat(x.pt).setDOMContent(box).addTo(ctx.map);
 }
 
-// альбомы трека: альбом его папки и альбомы снимков на треке — строками, щелчок — альбом (оттуда «Назад в трек»).
+// альбомы трека: альбом его папки и альбомы снимков на треке — строками, щелчок — альбом.
 // Раньше был только значок в шапке и только у трека из папки альбома (Грегори 2026-11-27: «Не понятно когда
 // появляется значек в треках открыть альбом»)
 function albumLinks(t) {
@@ -1683,8 +1676,8 @@ function albumLinks(t) {
     b.innerHTML = svg(ALBUM_D, 20);
     b.append(a.title);
     if (a.n || a.own) b.append(h("span", "tk-album-n", [a.own ? "папка трека" : "", a.n ? `фото на треке: ${a.n}` : ""].filter(Boolean).join(", ")));
-    b.title = `Открыть альбом «${a.title}» (оттуда — назад в трек)`;
-    b.addEventListener("click", () => toAlbum(a.id, a.title, t));
+    b.title = `Открыть альбом «${a.title}» в «Моих альбомах»`;
+    b.addEventListener("click", () => toAlbum(a.id, a.title));
     list.append(b);
   }
   return [h("div", "pb-sub tk-section", by.size > 1 ? `Альбомы · ${by.size}` : "Альбом"), list];
@@ -1761,7 +1754,6 @@ panel.onClose(() => {
   spikePts = [];
   liftPieces = null;
   openId = null;
-  cameFrom = null;
   hoverPt = null;
   selPiece = null;
   searchText = "";
@@ -1817,7 +1809,7 @@ register({
     close: () => panel.close(),
   },
   // для проверки
-  stats: () => ({ tracks: index.length, albumTracks: albumIndex.length, shown, open: openId ? tracks.get(openId)?.name : null, fromAlbum: cameFrom?.key || null }),
+  stats: () => ({ tracks: index.length, albumTracks: albumIndex.length, shown, open: openId ? tracks.get(openId)?.name : null }),
   addText: (name, text) => addFiles([new File([text], name)]),
   exportAll: () => exportAll().then(() => lastExport),
   headKind: () => { const t = panel.el.querySelector(".panel-title"); t.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); return !!panel.el.querySelector(".tk-kind-head .tk-kind-list:not([hidden])"); },

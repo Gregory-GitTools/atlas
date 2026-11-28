@@ -17,13 +17,14 @@
 // до поворота и рамки (иначе автоконтраст менялся бы от рамки — опыт photo-editor). Варианты —
 // плитками над полосой с маленьким снимком в каждом; одна строка над полосой за раз (panel).
 // Сохранение — как в photo-editor: исходник — в «[Originals]» рядом со снимком (только при первой
-// правке), снимок переписывается, копия — в «…-Albom» поездки (в Atlas это «Избранное»); EXIF
+// правке), снимок переписывается, копия — в «Избранное» поездки («_Alboms/<поездка>-Albom», как у photo-editor); EXIF
 // (место, дата, камера) переносится целиком (tools/jpeg.js). «Оригинал» возвращает исходник.
 // Доступ к папке окно галереи берёт само (IndexedDB albums/dirs) и само просит право записи — по
 // нажатию «Сохранить» (браузер спрашивает один раз за сеанс)
 import { cacheGet } from "../core/storage.js";
 import * as settings from "../core/settings.js";
 import { keepExif, setMeta } from "./jpeg.js";
+import { FAV_ROOT, FAV_MARK, favTrip, markTrip } from "../content/albums-fav.js";
 
 const TOOLS = ["./rotate.js", "./perspective.js", "./crop.js", "./noise.js", "./color.js", "./background.js", "./upscale.js", "./depth.js", "./info.js"]; // новый инструмент — файл в tools/ и строка здесь
 const PREVIEW_MAX = 2400; // как в photo-editor (было 1000 — при увеличении снимок размывался)
@@ -532,7 +533,7 @@ const api = {
   // обработка готового кадра при сохранении: { on() — включена, run(canvas) → canvas }
   finish(f) { finishers.push(f); },
   // своя папка снимка, «Избранное» поездки, запись файла, выйти из правки — для «Сведений»
-  locate: (p, w) => locate(p, w), curated: (trip, create) => curated(trip, create), write: (fh, data) => write(fh, data),
+  locate: (p, w) => locate(p, w), curated: (where, create) => curated(where, create), inFav: (where) => inFav(where), write: (fh, data) => write(fh, data),
   close: (force) => close(force), done: (p, blob, text) => done(p, blob, text),
 };
 const refit = () => { ed.touched = false; ed.crop = biggest(); };
@@ -707,10 +708,20 @@ const write = async (fh, data) => {
 };
 const reason = (err) => (/read-only/i.test(err.message)
   ? "файл помечен «только для чтения» — в Проводнике: Свойства → снять «Только для чтения»" : err.message);
-// «…-Albom» поездки: уже есть (с пробелом перед «-Albom» или без) — она, нет — новая
-async function curated(trip, create) {
-  for await (const e of trip.values()) if (e.kind === "directory" && /-Albom$/i.test(e.name.trim())) return e;
-  return create ? trip.getDirectoryHandle(`${trip.name}-Albom`, { create: true }) : null;
+// «Избранное» поездки — в «_Alboms» своей папки (content/albums-fav.js); старое «…-Albom» внутри самой поездки тоже
+// годится; нет ни того, ни другого — новое в «_Alboms» с меткой photo-editor
+// снимок уже в «Избранном» — сам он и есть копия
+const inFav = (where) => /-Albom$/i.test(where.dir.name.trim()) || where.trip.name === FAV_ROOT;
+async function curated(where, create) {
+  const trip = where.trip.name;
+  let store = await where.root.getDirectoryHandle(FAV_ROOT).catch(() => null);
+  if (store) for await (const e of store.values()) if (e.kind === "directory" && ((await markTrip(e)) || favTrip(e.name)) === trip) return e;
+  for await (const e of where.trip.values()) if (e.kind === "directory" && /-Albom$/i.test(e.name.trim())) return e;
+  if (!create) return null;
+  store ??= await where.root.getDirectoryHandle(FAV_ROOT, { create: true });
+  const dir = await store.getDirectoryHandle(`${trip}-Albom`, { create: true });
+  await write(await dir.getFileHandle(FAV_MARK, { create: true }), new Blob([JSON.stringify({ tripName: trip })], { type: "application/json" })).catch(() => {});
+  return dir;
 }
 
 // сохранили или вернули оригинал — правка открывается снова, уже с записанным снимком
@@ -748,8 +759,8 @@ async function save() {
     }
     await write(where.file, blob);
     // правка — в «Избранное» поездки (как в photo-editor: правленый снимок всегда туда)
-    if (!/-Albom$/i.test(where.dir.name.trim())) {
-      const fav = await curated(where.trip, true);
+    if (!inFav(where)) {
+      const fav = await curated(where, true);
       await write(await fav.getFileHandle(where.name, { create: true }), blob);
     }
     done(p, blob, "Сохранено");
@@ -818,7 +829,7 @@ async function restore() {
     const orig = new Blob([await file.arrayBuffer()], { type: file.type });
     await write(where.file, orig);
     await (await where.dir.getDirectoryHandle(ORIGINALS)).removeEntry(where.name).catch(() => {});
-    const fav = !/-Albom$/i.test(where.dir.name.trim()) && await curated(where.trip, false);
+    const fav = !inFav(where) && await curated(where, false);
     if (fav) await fav.removeEntry(where.name).catch(() => {});
     done(p, orig, "Снимок — как до правки");
     again = true;
