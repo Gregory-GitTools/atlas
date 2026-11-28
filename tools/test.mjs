@@ -1453,7 +1453,7 @@ try {
     await run(closeLayers);
 
     // своя папка с поездкой (выдуманная, в памяти): поездка с днями-подпапками — одной строкой в стране,
-    // внутри — «Избранное» (из «_Alboms» в корне: метка photo-editor ведёт в поездку) первым, «_Deleted» не читается, дни по порядку папок, снимки самой папки поездки — последними, «[Originals]» пропущены; назад — в поездку.
+    // внутри — «Избранное» (из «_Alboms» в корне: метка photo-editor ведёт в поездку; «Temp» без поездки — нигде, своей строки нет) первым, «_Deleted» не читается, дни по порядку папок, снимки самой папки поездки — последними, «[Originals]» пропущены; назад — в поездку.
     // В «Риге» — живое фото (r.jpg + r.mov) и ролик v.mp4 (tools/test-clip.mp4: 1 с, 64×48, внутри дата 1.01.2024; место из ролика проверено на настоящих роликах iPhone — здесь оно увело бы «Ригу» в другую страну)
     if (!PHONE) {
       const gear = settingsToggle;
@@ -1479,7 +1479,7 @@ try {
             folder("20230625 Таллин", [file("1.jpg"), file("2.jpg")])]),
           folder("20240101 Рига", [file("r.jpg"), file("r.mov"), file("v.mp4"),
             file("Рига.txt", new Blob([["# Прогулка по Риге", "", "Домский собор и старый город.", "", "r.jpg", "Вид на старый город"].join(String.fromCharCode(10))]))]), folder("Music", [file("a.m4a")]),
-          folder("_Alboms", [folder("Испания любимое", [file(".photo-editor-album.json", new Blob([JSON.stringify({ tripName: trip })])), file("1.jpg")])]),
+          folder("_Alboms", [folder("Испания любимое", [file(".photo-editor-album.json", new Blob([JSON.stringify({ tripName: trip })])), file("1.jpg")]), folder("Temp", [file("t.jpg")])]),
           folder("_Deleted", [folder("Старое", [file("x.jpg")])])]);
         window.testFs = { file, folder };
         return true; })()`);

@@ -179,17 +179,36 @@ async function walk(handle, path, token, root) {
 }
 // «_Alboms» в корне своей папки — «Избранное» поездок (копии лучших снимков, tools/editor.js и photo-editor): как
 // папка на «_» в общий обход не входит (и в дубликаты — тоже), а каждая её папка встаёт «Избранным» внутрь своей
-// поездки — по метке photo-editor или по имени «<поездка>-Albom»; поездки в папке нет — своей строкой с её именем
+// поездки (tripOf). Поездку не нашли — не показывается, отдельных строк нет (Грегори 2026-11-29: «Нашел #All_Alboms.
+// Это уже лишнее. Слишком замуднено»)
 async function walkFavs(store, rootPath, token, root) {
   const list = [];
   try { for await (const [name, h] of store.entries()) if (h.kind === "directory" && !/^[._[]/.test(name)) list.push([name, h]); } catch { return; }
+  // папки своей папки, где есть альбомы (поездка может быть и без своих снимков — только с днями внутри)
+  const trips = new Set();
+  for (const id of albums.keys()) if (id.startsWith(`${rootPath}/`)) { const p = id.split("/"); for (let k = 2; k <= p.length; k++) trips.add(p.slice(0, k).join("/")); }
   for (const [name, h] of list.sort((x, y) => x[0].localeCompare(y[0], undefined, { numeric: true }))) {
-    const trip = (await markTrip(h)) || favTrip(name);
-    // поездка где угодно внутри своей папки — по имени папки
-    const at = [...albums.keys()].map((id) => { const i = id.indexOf(`/${trip}`); return i > 0 && id.startsWith(`${rootPath}/`) && /^(\/|$)/.test(id.slice(i + trip.length + 1)) ? id.slice(0, i + trip.length + 1) : ""; })
-      .find(Boolean) || `${rootPath}/${trip}`;
-    await walkFav(h, `${rootPath}/${FAV_ROOT}/${name}`, `${at}/${name}`, token, root);
+    const at = tripOf([await markTrip(h), favTrip(name)], trips);
+    if (at) await walkFav(h, `${rootPath}/${FAV_ROOT}/${name}`, `${at}/${name}`, token, root);
   }
+}
+// поездка «Избранного»: папка с тем же именем, что в метке photo-editor (метка бывает и неверной — «#All_Albums»)
+// или в имени без «-Albom»; нет — поездка того же дня (8 цифр в начале) с общими словами в названии
+// («20250829 Juminda» → «20250829 (RMK) Juminda»; буквы без надстрочных знаков — Nömmeveski = Nommeveski), из
+// равных — ближе к корню (день внутри поездки называют так же), иначе — никакая
+const words = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().match(/\p{L}{3,}/gu) || [];
+function tripOf(names, trips) {
+  const last = (p) => p.slice(p.lastIndexOf("/") + 1);
+  for (const n of names) {
+    const hit = /^\d{8}/.test(n) && [...trips].find((p) => last(p) === n);
+    if (hit) return hit;
+  }
+  const day = names.find((n) => /^\d{8}/.test(n))?.slice(0, 8);
+  if (!day) return null;
+  const want = new Set(names.flatMap(words)), depth = (p) => p.split("/").length;
+  const best = [...trips].filter((p) => last(p).startsWith(day)).map((p) => ({ p, n: words(last(p)).filter((w) => want.has(w)).length }))
+    .filter((x) => x.n).sort((x, y) => y.n - x.n || depth(x.p) - depth(y.p));
+  return best.length && !(best[1] && best[1].n === best[0].n && depth(best[1].p) === depth(best[0].p)) ? best[0].p : null;
 }
 async function walkFav(handle, path, id, token, root) {
   const files = [], sub = [];
