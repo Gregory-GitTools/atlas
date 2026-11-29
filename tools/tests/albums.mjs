@@ -67,6 +67,9 @@ export default async function ({ OUT, PHONE, acts, back, c2, c3, check, closeLay
           folder("_Alboms", [folder("Испания любимое", [file(".photo-editor-album.json", new Blob([JSON.stringify({ tripName: trip })])), file("1.jpg")]), folder("Temp", [file("t.jpg")])]),
           folder("_Deleted", [folder("Старое", [file("x.jpg")])])]);
         window.testFs = { file, folder };
+        // слежение за папкой — выдуманное: проверка сама сообщает, что в папке изменилось
+        window.FileSystemObserver = class { constructor(cb) { this.cb = cb; this.roots = []; (window.testWatch ??= []).push(this); }
+          observe(d) { this.roots.push(d); return Promise.resolve(); } disconnect() { this.off = true; } };
         return true; })()`);
       await run(gear);
       await sleep(600);
@@ -86,6 +89,28 @@ export default async function ({ OUT, PHONE, acts, back, c2, c3, check, closeLay
         top.some((t) => /^Фото — альбомов 5/.test(t)) && top.includes("Альбомы сайта — альбомов 1") && !top.some((t) => /^Эстония/.test(t))
         && tc.root === "Фото" && tc.title === "Фото" && tc.map?.albums === 0 && tc.groups === 1 && tc.albums === 6 && tc.items.includes("Без страны (2)") && !tc.items.some((t) => /^Эстония/.test(t)),
         JSON.stringify({ top, tc }));
+      // папка изменилась: новый снимок — альбомы заново сами (через 2 с), файл в «[Originals]» — мимо, удалили — снова без него
+      const tell = (type, parts, f) => `(() => { const d = atlasGalleryRoots()[0], o = testWatch.find((x) => !x.off && x.roots.includes(d));
+        o.cb([{ type: ${JSON.stringify(type)}, root: d, changedHandle: ${f}, relativePathComponents: ${JSON.stringify(parts)} }], o); return true; })()`;
+      const wDay = ["20230625-0716 (Travel) Испания", "20230626 Варшава"];
+      const dayDir = `atlasGalleryRoots()[0].items.find((i) => i.name === ${JSON.stringify(wDay[0])}).items.find((i) => i.name === ${JSON.stringify(wDay[1])})`;
+      const w0 = await run(`({ ...${as} })`);
+      await run(`(() => { ${dayDir}.items.find((i) => i.name === "[Originals]").items.push(testFs.file("5.jpg")); return true; })()`);
+      await run(tell("appeared", [...wDay, "[Originals]", "5.jpg"], `{ kind: "file", name: "5.jpg" }`));
+      await sleep(3000);
+      const w1 = await run(`({ ...${as} })`);
+      await run(`(() => { ${dayDir}.items.push(testFs.file("4.jpg")); return true; })()`);
+      await run(tell("appeared", [...wDay, "4.jpg"], `{ kind: "file", name: "4.jpg" }`));
+      for (let i = 0; i < 30 && !(await run(`${as}.photos === ${w0.photos + 1} && !${as}.busy`)); i++) await sleep(500);
+      const w2 = await run(`({ ...${as} })`);
+      await run(`(() => { const d = ${dayDir}; d.items.splice(d.items.findIndex((i) => i.name === "4.jpg"), 1); return true; })()`);
+      await run(tell("disappeared", [...wDay, "4.jpg"], `{ kind: "file", name: "4.jpg" }`));
+      for (let i = 0; i < 30 && !(await run(`${as}.photos === ${w0.photos} && !${as}.busy`)); i++) await sleep(500);
+      const w3 = await run(`({ ...${as} })`);
+      await run(`(() => { const d = ${dayDir}; d.items.find((i) => i.name === "[Originals]").items.pop(); return true; })()`);
+      check("альбомы: своя папка изменилась — альбомы заново сами; «[Originals]» — мимо, удалённый снимок уходит",
+        w0.watching === 1 && w1.scan === w0.scan && w2.photos === w0.photos + 1 && w2.scan > w0.scan && w3.photos === w0.photos && w3.scan > w2.scan,
+        JSON.stringify([w0, w1, w2, w3].map((w) => ({ photos: w.photos, scan: w.scan, watching: w.watching }))));
       // просьба о записи в папку (окно галереи её не получает) — красная плашка внизу слева над шкалой, крестик закрывает
       const ask = await run(`(() => { atlasGalleryAskWrite(0); const el = document.querySelector(".al-write-ask"), r = el.getBoundingClientRect(),
         sc = document.querySelector(".maplibregl-ctrl-scale").getBoundingClientRect();

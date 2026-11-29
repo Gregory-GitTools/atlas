@@ -341,6 +341,7 @@ async function scanAll() {
   // программа чтения снимков не загрузилась — альбомы всё равно в списке («Без страны»), строкой «Повторить»
   found.clear();
   for (const d of dirs) found.set(d, { dirs: 0, files: 0, bad: 0, done: false });
+  watch();
   // программа чтения снимков не ответила за 20 с — тоже «не загрузилась»: обход не ждёт её вечно
   noExif = await Promise.race([exifr(), new Promise((_, no) => setTimeout(no, 20000))]).then(() => false, () => true);
   if (noExif) ctx?.status("Не загрузилась программа чтения снимков — места и даты не прочитаны");
@@ -621,11 +622,60 @@ window.atlasGalleryRemoved = (id) => {
 // папки — не мгновение, а пока галерея открыта, её снимки лучше не трогать)
 let rescanLater = false;
 window.atlasGalleryRescan = () => { rescanLater = true; };
+let galleryOpen = false;
 addEventListener("message", (e) => {
-  if (e.origin !== location.origin || e.data?.gallery !== "closed" || !rescanLater) return;
+  if (e.origin !== location.origin || e.data?.gallery !== "closed") return;
+  galleryOpen = false;
+  if (!rescanLater) return;
   rescanLater = false;
   rescan().then(() => refresh()).catch(() => {});
 });
+// ---------- своя папка изменилась — альбомы заново сами (File System Observer, Chrome и Edge) ----------
+// Снимки скопировали, удалили, папку переименовали — обход заново через 2 с после последнего изменения (сотня
+// файлов — один обход), пока открыта галерея — после её закрытия. Снимок переписали — только он заново. Куда не
+// смотрит обход («_», «.», «[…]» кроме «_Alboms» в корне), чужие файлы и уже убранное самой программой — мимо
+let watchers = [], changes = [], changeTimer = 0;
+function watch() {
+  for (const o of watchers) o.disconnect();
+  watchers = [];
+  if (typeof window.FileSystemObserver !== "function" || needsAccess) return;
+  for (const d of dirs) {
+    const o = new window.FileSystemObserver((records) => {
+      changes.push(...records.map((r) => ({ d, r })));
+      clearTimeout(changeTimer);
+      changeTimer = setTimeout(applyChanges, 2000);
+    });
+    o.observe(d, { recursive: true }).catch(() => {});
+    watchers.push(o);
+  }
+}
+const ownFile = (name) => MEDIA_RE.test(name) || TRACK_RE.test(name) || TEXT_RE.test(name) || /^GL\d{6}\.LRV$/i.test(name);
+// путь записи внутри своей папки d — «Фото/поездка/день/1.jpg», или null, если обходу он не нужен
+function pathIn(d, parts, file) {
+  if (!parts?.length) return null;
+  const folders = file ? parts.slice(0, -1) : parts;
+  if (folders.some((n, k) => /^[._[]/.test(n) && !(k === 0 && n === FAV_ROOT))) return null;
+  if (file && !ownFile(parts.at(-1))) return null;
+  return `${d.name}/${parts.join("/")}`;
+}
+function applyChanges() {
+  let again = null;
+  for (const { d, r } of changes.splice(0)) {
+    if (r.type === "errored" || r.type === "unknown") { again = d; continue; }
+    const file = r.changedHandle?.kind !== "directory";
+    const to = pathIn(d, r.relativePathComponents, file);
+    const gone = r.type === "disappeared" ? to : r.type === "moved" ? pathIn(d, r.relativePathMovedFrom, file) : null;
+    const came = r.type === "disappeared" ? null : to;
+    const known = (path) => photos.get(`album/${dirs.indexOf(d)}:${path}`);
+    // пропал снимок, который ещё в альбоме, или папка с альбомами
+    if (gone && (file ? known(gone) : [...albums.values()].some((a) => a.dir === gone || a.dir.startsWith(`${gone}/`)))) again = d;
+    if (came) { if (file && known(came)) window.atlasGallerySaved(known(came).id); else again = d; }
+  }
+  if (!again) return;
+  if (galleryOpen) { rescanLater = true; return; }
+  ctx?.status(`Папка «${again.name}» изменилась — альбомы обновляются`);
+  rescan().then(() => refresh()).catch(() => {});
+}
 // для проверки (снимки выдуманной папки в тесте не уходят в IndexedDB) — доступ к своим папкам
 window.atlasGalleryRoots = () => dirs;
 // окно галереи (popup) запись в папку у Edge не спрашивает — сразу отказ (Грегори 2026-11-11), а папки
@@ -655,6 +705,7 @@ window.atlasGalleryAskWrite = (i) => {
 // story — сразу с открытым рассказом (кнопка «Рассказ» альбома)
 function gallery(a, startId, play = false, story = false) {
   const ids = photosOf(a);
+  galleryOpen = true;
   openGalleryWith(ids.map((id) => galleryItem(photos.get(id))), startId || ids[0], media, { play, story: storiesOf(a), storyOpen: story });
 }
 const galleryItem = (p) => ({ id: p.id, thumb: p.thumb, full: p.url, title: p.album.title, caption: captionOf(p), credit: [photoDate(p), p.name].filter(Boolean).join(" · "),
@@ -1545,7 +1596,7 @@ register({
     countries: countries().map(([n, k]) => `${n}:${k}`), busy,
     phone: [...albums.values()].filter((a) => a.id.startsWith(`${PHONE_ROOT}/`)).map((a) => `${a.name}:${a.photos.length}${a.point ? ":место" : ""}`).sort(), shown, dups: dups && { busy: dups.busy, same: dups.same.length, like: dups.like.length, view: dupView }, open: openAlbum?.title || openGroup?.title || null, country: currentCountry,
     map: shown ? { albums: albumData().features.length, photos: dotData().features.length } : null, oldFirst,
-    root: currentRoot, sources: sources(), flat: !byCountry }),
+    root: currentRoot, sources: sources(), flat: !byCountry, scan, watching: watchers.length }),
   pickFolder: () => pickFolder(),
   forgetFolder: (name) => forgetFolder(dirs.find((d) => d.name === name)),
   openFirst: (title) => { const a = [...albums.values()].find((x) => !title || x.title === title); if (!a) return false; currentRoot = rootOf(a); openCountry(countryOf(a)); openAlbumById(a.id); return true; },
