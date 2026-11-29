@@ -10,13 +10,16 @@ import { LANGUAGES, labelLanguage, setLabelLanguage } from "./labels.js";
 import { usage, models, removeModel, formatBytes, persist, viewCache, clearViewCache, storageParts } from "./storage.js";
 import { installSection, openedForInstall } from "./install.js";
 import { VERSION, updated, appVersion } from "./version.js";
+import { VOICES, VOICE_MB, ENGINE_MB } from "./piper.js";
+import { piperVoice, tryVoice, stopSpeech, speakText } from "./speech.js";
 
 export const GEAR_ICON = `<svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54a7.4 7.4 0 0 0-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54a7.4 7.4 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.48.48 0 0 0-.12-.61l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>`;
 
 const h = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || "", textContent: text || "" });
 
 // постоянная часть: сама карта (подложка) тянет плитки района, пока нет скачанной поездки
-const CORE_SENDS = [{ title: "Карта", sends: "район карты (без сети — только скачанные поездки)" }];
+const CORE_SENDS = [{ title: "Карта", sends: "район карты (без сети — только скачанные поездки)" },
+  { title: "Свой голос", sends: "голос скачивается один раз (Hugging Face, jsdelivr); сам текст никуда не уходит" }];
 
 export function initSettingsPanel(ctx) {
   // окно — слева под строкой поиска, как окна разделов (Грегори 2026-11-06: «всё по возможности
@@ -33,6 +36,7 @@ export function initSettingsPanel(ctx) {
     body.push(h("p", "set-hint set-version", `Atlas ${VERSION}${appVersion() ? ` · приложение Android ${appVersion()}` : ""} · обновлено ${updated()}`));
     body.push(h("h3", "set-title", "Размер кнопок и текста"), sizeSection());
     body.push(h("h3", "set-title", "Подписи"), labelsSection(ctx));
+    body.push(h("h3", "set-title", "Голос"), voiceSection(ctx, render));
 
     // свои разделы модулей (например, папка «Моих альбомов»)
     for (const m of modules().filter((m) => m.settings && available(m))) {
@@ -218,6 +222,47 @@ async function placeSection() {
     list.append(row);
   }
   box.append(bar, list);
+  return box;
+}
+
+// голос для чтения экскурсий и разговорников (ROADMAP «Голос»): голос браузера или свой (Piper, core/piper.js) —
+// по-русски; фразы на языке страны читает голос браузера. «Послушать» — образец; в первый раз голос скачивается
+// (ход — в строке голоса), дальше — без сети. Выбранный, но не скачанный, скачается при первом чтении
+function voiceSection(ctx, render) {
+  const box = h("div", "set-list voice-list");
+  const have = (key) => !!models()[key];
+  const engine = have("piper-ort") && have("piper-espeak");
+  const row = (id, title, sub) => {
+    const r = h("label", "set-item voice-row");
+    const text = h("div", "set-item-text");
+    const subEl = h("div", "set-item-sub", sub);
+    text.append(h("div", "set-item-title", title), subEl);
+    const radio = Object.assign(document.createElement("input"), { type: "radio", name: "voice", checked: piperVoice() === id });
+    radio.dataset.voice = id || "";
+    radio.addEventListener("change", () => { settings.set("voice.piper", id); stopSpeech(); });
+    const listen = h("button", "text-btn voice-try", "Послушать");
+    listen.type = "button";
+    listen.addEventListener("click", async (e) => {
+      e.preventDefault();
+      listen.disabled = true;
+      try {
+        if (!id) await speakText("Здравствуйте! Так звучит голос браузера.");
+        else await tryVoice(id, (f, what) => { subEl.textContent = `Скачивается ${what} — ${Math.round(f * 100)} %`; });
+      } catch (err) { subEl.textContent = `Не скачалось: ${err.message}`; listen.disabled = false; return; }
+      listen.disabled = false;
+      if (id && !panelHidden()) render();
+    });
+    r.append(text, listen, radio);
+    return r;
+  };
+  const panelHidden = () => !box.isConnected;
+  box.append(row(null, "Голос браузера", "Сразу, без загрузки; на разных устройствах звучит по-разному"));
+  for (const v of VOICES) {
+    const got = have(`piper-${v.id}`);
+    const size = got ? "скачан, работает без сети" : `скачается один раз — ${VOICE_MB} МБ${engine ? "" : ` и ${ENGINE_MB} МБ общей части`}`;
+    box.append(row(v.id, `${v.name} — свой голос`, `${v.male ? "мужской" : "женский"} · ${size} · ${v.license}`));
+  }
+  box.append(h("p", "set-hint", "Свой голос (Piper) звучит одинаково на компьютере, телефоне и в машине и читает без интернета. Фразы на языке страны в разговорниках читает голос браузера. Скачанное видно и удаляется ниже, в «Месте на устройстве»."));
   return box;
 }
 

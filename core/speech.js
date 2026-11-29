@@ -2,9 +2,13 @@
 // лучший из найденных: «естественные» онлайн-голоса (Edge: Svetlana/Dmitry Online), потом «Google
 // русский» (Chrome), потом простые голоса Windows. Фраза на языке страны — голосом этого языка, сначала
 // того же региона (it-IT), потом любой it-*. Текст читается по предложениям: Chrome обрывает длинную
-// фразу онлайн-голоса через ~15 с. Свой голос (Piper) — позже, папка voices/ (ROADMAP)
+// фразу онлайн-голоса через ~15 с. **Свой голос** (Piper, core/piper.js; выбор — в настройках, «voice.piper»)
+// читает русский текст сам: следующее предложение считается, пока звучит текущее; голос не загрузился или
+// сломался — читает голос браузера
+import * as settings from "./settings.js";
 
 export const canSpeak = () => "speechSynthesis" in window;
+export const piperVoice = () => settings.get("voice.piper") || null;
 const voiceRank = (v) => (/natural|neural|online/i.test(v.name) ? 0 : /google/i.test(v.name) ? 1 : 2);
 const norm = (l) => l.toLowerCase().replace("_", "-");
 
@@ -19,16 +23,71 @@ export function langVoice(lang = "ru-RU") {
 // остановить речь — только если она идёт: на Android Chrome cancel() вплотную перед speak() глотает
 // новую фразу (опыт travel-earth)
 export function stopSpeech() {
+  stopPiper();
   if (canSpeak() && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
 }
 
 // прочитать текст (lang — язык фразы, по умолчанию русский); промис — когда дочитано или прервано
 export function speakText(text, lang = "ru-RU") {
+  const id = piperVoice();
+  if (id && text && norm(lang).split("-")[0] === "ru") return speakPiper(text, id).catch(() => { status("Свой голос не загрузился — читает голос браузера"); return browserSpeak(text, lang); });
+  return browserSpeak(text, lang);
+}
+
+// ---------- свой голос ----------
+const sentences = (text) => text.match(/[^.!?…]+[.!?…]*\s*/g)?.map((x) => x.trim()).filter(Boolean) || [text];
+const status = (t) => { const el = document.getElementById("status"); if (el) el.textContent = t; };
+let piperRun = 0, audio = null, piperDone = null, piper = null;
+function stopPiper() {
+  piperRun++;
+  if (audio) { audio.pause(); URL.revokeObjectURL(audio.src); audio = null; }
+  piperDone?.();
+  piperDone = null;
+}
+// первое предложение — с загрузкой голоса (один раз, ход — в строке состояния); промис — когда дочитано или
+// прервано; ошибка до первого звука — наружу (тогда читает голос браузера)
+async function speakPiper(text, id) {
+  stopPiper();
+  const run = piperRun;
+  piper ??= import("./piper.js");
+  const P = await piper;
+  const parts = sentences(text);
+  let loading = false;
+  const progress = (f, what) => { loading = true; status(`Свой голос: скачивается ${what} — ${Math.round(f * 100)} %`); };
+  const make = (i) => (i < parts.length ? P.synth(parts[i], id, progress).then((s) => P.wav(s)) : null);
+  let next = make(0);
+  let first = await next;
+  if (loading) status("");
+  for (let i = 0; first && run === piperRun; i++) {
+    const blob = first;
+    next = make(i + 1);
+    next?.catch(() => {});
+    await new Promise((resolve) => {
+      piperDone = resolve;
+      audio = new Audio(URL.createObjectURL(blob));
+      const end = () => { if (audio) URL.revokeObjectURL(audio.src); audio = null; piperDone = null; resolve(); };
+      audio.onended = end;
+      audio.onerror = end;
+      audio.play().catch(end);
+    });
+    first = run === piperRun ? await next?.catch(() => null) : null;
+  }
+}
+// послушать голос в настройках: фраза-образец; onProgress(доля, что качается) — пока голос скачивается
+export async function tryVoice(id, onProgress) {
+  piper ??= import("./piper.js");
+  const P = await piper;
+  await P.synth("Да.", id, onProgress);
+  stopSpeech();
+  return speakPiper("Здравствуйте! Я буду читать экскурсии и разговорники. Так звучит мой голос.", id);
+}
+
+function browserSpeak(text, lang) {
   return new Promise((resolve) => {
     if (!canSpeak() || !text) { resolve(); return; }
     speechSynthesis.resume(); // Chrome иногда держит синтезатор на паузе
     const voice = langVoice(lang);
-    const parts = text.match(/[^.!?…]+[.!?…]*\s*/g)?.map((x) => x.trim()).filter(Boolean) || [text];
+    const parts = sentences(text);
     parts.forEach((part, i) => {
       const u = new SpeechSynthesisUtterance(part);
       u.lang = voice?.lang || lang;

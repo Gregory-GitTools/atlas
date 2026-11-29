@@ -858,6 +858,33 @@ try {
   check("настройки: «Подписи кнопок» и «Номера кнопок» (по умолчанию выкл., галочки справа) — выключены подписи остаётся номер, выключено всё — ничего",
     lang.boxes && lang.right && lang.on.shown && lang.on.size !== "0px" && /^"\d/.test(lang.on.num) && lang.noLabels.body && lang.noLabels.shown && lang.noLabels.size === "0px" && /^"\d/.test(lang.noLabels.num)
     && !lang.none.shown && lang.noNumbers.shown && lang.noNumbers.num === "none" && lang.back, JSON.stringify(lang));
+  // голос: в настройках — голос браузера и четыре своих (Piper), выбор кружком справа, «Послушать» рядом; свой голос
+  // не загрузился — читает голос браузера, строка состояния говорит почему; фразы чужого языка свой голос не читает
+  // (сам Piper проверен вручную на настоящих голосах — 93 МБ в каждой проверке качать незачем)
+  const voice = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    (await import("./core/events.js")).emit("settings-open"); await wait(400);
+    const sp = document.querySelector('[data-panel="settings"]'), rows = [...sp.querySelectorAll(".voice-row")];
+    const r = { titles: rows.map((x) => x.querySelector(".set-item-title").textContent), tries: sp.querySelectorAll(".voice-try").length,
+      checked: rows.findIndex((x) => x.querySelector("input").checked),
+      right: rows[1] && rows[1].querySelector("input").getBoundingClientRect().left > rows[1].querySelector(".voice-try").getBoundingClientRect().left };
+    rows[1].querySelector("input").click();
+    const S = await import("./core/speech.js"), set = await import("./core/settings.js");
+    r.saved = set.get("voice.piper");
+    set.set("voice.piper", "ru_RU-nobody-medium");
+    const st = () => document.getElementById("status").textContent;
+    document.getElementById("status").textContent = "";
+    await Promise.race([S.speakText("Проверка.", "it-IT"), wait(8000)]);
+    r.foreign = st();
+    await Promise.race([S.speakText("Проверка."), wait(20000)]);
+    r.fallback = st();
+    document.getElementById("status").textContent = "";
+    rows[0].querySelector("input").click();
+    r.back = set.get("voice.piper");
+    sp.querySelector(".panel-btn[title=Закрыть]").click();
+    return r; })()`);
+  check("голос: в настройках голос браузера и четыре своих, кружок справа, «Послушать»; свой не загрузился — читает голос браузера",
+    voice.titles.length === 5 && voice.titles[0] === "Голос браузера" && voice.titles[1] === "Ирина — свой голос" && voice.tries === 5 && voice.checked === 0 && voice.right
+    && voice.saved === "ru_RU-irina-medium" && voice.foreign === "" && voice.fallback === "Свой голос не загрузился — читает голос браузера" && voice.back === null, JSON.stringify(voice));
   // ревизия 2026-11-05/06: шестерёнка — в барабане разделов; 2026-11-21: кнопки языка под логотипом нет; ⓘ при запуске свёрнута; пустая строка состояния не видна
   const misc = await run(`({ lang: !document.querySelector(".lang-btn, .dock") && !!document.querySelector('.wheel-content .layers-circle[data-key="settings"]'), inSearch: !!document.querySelector(".search-box .lang-btn"),
     attrib: document.querySelector(".maplibregl-ctrl-attrib")?.classList.contains("maplibregl-compact-show"),

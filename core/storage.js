@@ -47,8 +47,8 @@ export const cacheSet = (key, value) => tx("readwrite", (s) => s.put(value, key)
 export const cacheDelete = (key) => tx("readwrite", (s) => s.delete(key));
 
 // запомненное при просмотре (найденные снимки Commons, тропы, места экскурсий, сведения о снимках,
-// списки файлов): сколько записей и примерно сколько места; своё (треки, доступ к папкам) — не в счёт
-const MINE = /^(tracks\/|trip\/|albums\/dirs?$)/;
+// списки файлов): сколько записей и примерно сколько места; своё (треки, доступ к папкам, настройки своих голосов) — не в счёт
+const MINE = /^(tracks\/|trip\/|piper\/|albums\/dirs?$)/;
 export async function viewCache() {
   const d = await db();
   return new Promise((resolve, reject) => {
