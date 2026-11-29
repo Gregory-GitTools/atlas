@@ -181,6 +181,21 @@ async function texts(box, country) {
   return { kept, files: files.length, tours };
 }
 
+// выбранный свой голос (Piper) — тоже на устройство, чтобы аудиогид читал им без сети; он общий для всех
+// поездок (лежит в «Месте на устройстве», с пакетом не удаляется). Не скачался — пакет всё равно готов,
+// читать будет голос браузера; вернуть имя голоса или ""
+async function tripVoice(onProgress) {
+  const id = settings.get("voice.piper");
+  if (!id) return "";
+  const piper = await import("./piper.js");
+  const name = piper.VOICES.find((v) => v.id === id)?.name || id;
+  job.phase = `Скачивается голос «${name}»`;
+  onProgress?.();
+  const ok = await piper.download(id, (f, what) => { job.phase = `Скачивается ${what} — ${Math.round(f * 100)} %`; onProgress?.(); }).catch(() => false);
+  job.phase = "";
+  return ok ? name : "";
+}
+
 // скачать видимый район (line — полосу вдоль маршрута); onProgress() — после каждой порции
 export async function downloadArea(map, onProgress, line = null) {
   if (job) return null;
@@ -225,9 +240,11 @@ export async function downloadArea(map, onProgress, line = null) {
     };
     await Promise.all(Array.from({ length: 6 }, lane));
     if (job.stopped) { await dropKeys(keys); return null; }
+    const voice = await tripVoice(onProgress);
+    if (job.stopped) { await dropKeys(keys); return null; }
     const id = Date.now().toString(36);
     await cacheSet(`trip/${id}`, [...keys, ...extra.kept.map((k) => `idb:${k}`)]);
-    const item = { id, title, country, box, route: !!line, tiles: keys.length, bytes, failed, texts: extra.files, tours: extra.tours, saved: new Date().toISOString() };
+    const item = { id, title, country, box, route: !!line, tiles: keys.length, bytes, failed, texts: extra.files, tours: extra.tours, voice, saved: new Date().toISOString() };
     settings.set("trips", [...trips(), item]);
     return item;
   } finally { job = null; onProgress?.(); }

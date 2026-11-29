@@ -44,20 +44,33 @@ function engine(onProgress) {
   return ortLoading;
 }
 
-async function voice(id, onProgress) {
-  if (voices.has(id)) return voices.get(id);
-  const url = pathOf(id);
-  // сначала настройки голоса (5 КБ): нет такого голоса — ошибка сразу, без загрузки движка
+// настройки голоса (5 КБ) — первыми: нет такого голоса — ошибка сразу, без загрузки движка
+async function configOf(id) {
   let config = await cacheGet(`piper/${id}`).catch(() => null);
   if (!config) {
-    const r = await fetch(`${url}.json`);
+    const r = await fetch(`${pathOf(id)}.json`);
     if (!r.ok) throw new Error(`настройки голоса не скачались (${r.status})`);
     config = await r.json();
     await cacheSet(`piper/${id}`, config).catch(() => {});
   }
+  return config;
+}
+
+// всё для голоса — на устройство: настройки, движок, произношение, сам голос; вернуть файл голоса
+async function fetchAll(id, onProgress) {
+  const config = await configOf(id);
   await engine(onProgress);
   const name = VOICES.find((v) => v.id === id)?.name || id;
-  const blob = await model(`piper-${id}`, { url, title: `Свой голос — ${name}` }, (f) => onProgress?.(f, `голос «${name}»`));
+  const blob = await model(`piper-${id}`, { url: pathOf(id), title: `Свой голос — ${name}` }, (f) => onProgress?.(f, `голос «${name}»`));
+  return { config, blob };
+}
+
+// скачать заранее, без чтения (пакет «поездка», core/offline.js)
+export const download = (id, onProgress) => fetchAll(id, onProgress).then(() => true);
+
+async function voice(id, onProgress) {
+  if (voices.has(id)) return voices.get(id);
+  const { config, blob } = await fetchAll(id, onProgress);
   const session = await ort.InferenceSession.create(new Uint8Array(await blob.arrayBuffer()), { executionProviders: ["wasm"] });
   const v = { session, config };
   voices.set(id, v);
