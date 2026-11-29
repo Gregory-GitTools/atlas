@@ -1,0 +1,317 @@
+/* Мои альбомы (content/albums.js). Часть общего стиля: цвета и размеры — в core/style.css, файлы подключаются по порядку в index.html */
+
+/* ---------- мои альбомы ---------- */
+.al-cover {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: color-mix(in srgb, var(--tone-my) 14%, #fff);
+}
+
+.al-facts {
+  margin: 4px 6px 8px;
+}
+
+/* где лежит альбом или трек: путь целиком (длинный — переносом) и «Скопировать» (Грегори 2026-11-27) */
+.al-path {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: -4px 0 6px 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.al-path-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* снимок, выбранный на карте, — рамкой в альбоме */
+.al-cell.focus {
+  outline: 3px solid var(--tone-my);
+  outline-offset: -3px;
+}
+
+/* день в альбоме: дата, число снимков, стрелка — свернуть */
+.al-day {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 6px 0 4px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.al-day:hover {
+  background: var(--panel-hover);
+}
+
+.al-day-n {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.al-day svg {
+  transform: rotate(90deg);
+  transition: transform 0.15s;
+}
+
+.al-day.shut svg {
+  transform: none;
+}
+
+.al-grid[hidden] {
+  display: none;
+}
+
+.al-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 4px;
+  padding: 0 4px 8px;
+}
+
+.al-cell {
+  position: relative;
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--tone-my) 14%, #fff);
+  cursor: pointer;
+}
+
+.al-cell img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.al-cell:hover img {
+  filter: brightness(1.08);
+}
+
+/* ролик, который браузер не показывает: значок плёнки вместо кадра */
+.al-cell.no-frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: center / 40% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%239aa0a6'%3E%3Cpath d='M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z'/%3E%3C/svg%3E");
+}
+
+.al-cell.no-frame img {
+  visibility: hidden;
+}
+
+.al-noclip {
+  margin: 0 6px 8px;
+}
+
+/* ролик — ▶, живое фото — LIVE */
+.al-badge {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  pointer-events: none;
+}
+
+/* снимок без места — только в галерее */
+.al-cell.no-place {
+  opacity: 0.75;
+}
+
+.al-access {
+  display: block;
+  margin: 4px 6px 8px;
+}
+
+/* правка снимка просит запись в папку — красная плашка внизу слева, над шкалой, с крестиком (Грегори 2026-11-11) */
+.al-write-ask {
+  position: fixed;
+  left: calc(var(--side-l) + var(--button) + var(--gap));
+  bottom: calc(var(--gap) + var(--button) + 26px);
+  z-index: 31;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100vw - var(--side-l) - var(--button) - 2 * var(--gap) - 60px);
+  padding: 4px 4px 4px 14px;
+  border-radius: 10px;
+  background: #e53935;
+  color: #fff;
+  box-shadow: var(--shadow);
+}
+
+/* лента снимков внизу — над ней, где и строка состояния */
+body.has-photo-strip .al-write-ask {
+  bottom: 110px;
+}
+
+.al-write-go {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 4px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.al-write-x {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.al-write-x:hover,
+.al-write-go:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.al-folder {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* повторы: группа — копии в ряд, оставляемая — в рамке цвета раздела */
+.al-dup-hint {
+  margin: 0 6px 8px;
+}
+
+.al-dup-all {
+  display: block;
+  margin: 0 6px 10px;
+}
+
+.al-dup-title {
+  margin: 10px 6px 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* шапка повторов: ссылки на разделы */
+.al-dup-links {
+  display: flex;
+  gap: 6px;
+}
+
+.al-dup-link {
+  padding: 4px 10px;
+  border: none;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--tone-my) 14%, #fff);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.al-dup-link:hover {
+  background: var(--active);
+}
+
+/* папки группы — у каждой «скопировать полный путь» */
+.al-dup-where {
+  margin: 8px 2px 4px 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.al-dup-folder {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.al-dup-place {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.al-dup {
+  display: flex;
+  gap: 6px;
+  padding: 0 4px 10px;
+  overflow-x: auto;
+}
+
+.al-dup-cell {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 92px;
+}
+
+.al-dup-cell .al-cell {
+  width: 100%;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+}
+
+.al-dup-cell.keep .al-cell {
+  outline-color: var(--tone-my);
+}
+
+.al-dup-info {
+  width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.al-dup-keep {
+  color: var(--tone-my);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+.al-dup-out {
+  padding: 3px 10px;
+  font-size: 12px;
+}

@@ -1,0 +1,779 @@
+/* Мои треки (content/tracks.js). Часть общего стиля: цвета и размеры — в core/style.css, файлы подключаются по порядку в index.html */
+
+/* ---------- мои треки ---------- */
+.tk-open {
+  display: block;
+  margin: 4px 6px 8px;
+}
+
+.tk-icon {
+  background: var(--tone-track);
+}
+
+.tk-section {
+  margin: 10px 6px 2px;
+}
+
+/* альбомы трека: папка трека и альбомы его снимков — строками (Грегори 2026-11-27) */
+.tk-albums {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+.tk-album-n {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* окно снимка трека на карте: его альбом — ссылкой */
+.tk-photo-album {
+  margin-top: 4px;
+  padding-left: 0;
+}
+
+.tk-when {
+  margin: 4px 6px 6px;
+}
+
+/* плитки не шире окна (Грегори 2026-11-22: на телефоне вылезали за край): колонки сжимаются, длинное — переносом */
+.tk-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 6px 10px;
+}
+
+.tk-fact {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--tone-track) 8%, #fff);
+}
+
+.tk-fact b {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tk-fact span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tk-chart {
+  margin: 0 6px 8px;
+}
+
+.tk-chart svg {
+  display: block;
+  width: 100%;
+  height: 120px;
+  border-radius: 8px;
+  background: #f6f7fb;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.tk-ele {
+  fill: color-mix(in srgb, var(--tone-track) 22%, #fff);
+  stroke: color-mix(in srgb, var(--tone-track) 55%, #fff);
+  stroke-width: 1;
+}
+
+.tk-speed {
+  fill: none;
+  stroke: var(--tone-photo);
+  stroke-width: 1.3;
+  vector-effect: non-scaling-stroke;
+}
+
+.tk-cursor {
+  stroke: var(--text);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.tk-legend {
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 11px;
+}
+
+.tk-leg-ele { color: var(--tone-track); }
+.tk-leg-speed { color: var(--tone-photo); }
+
+.tk-read {
+  min-height: 1.4em;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* оформление трека: название, цвет, заметка */
+.tk-looks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 6px 8px;
+}
+
+.tk-name,
+.tk-note {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #f6f7fb;
+  color: var(--text);
+  font: inherit;
+}
+
+.tk-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tk-note {
+  min-height: 2.6em;
+  font-size: 13px;
+  resize: none;
+  overflow: hidden;
+}
+
+.tk-name:hover,
+.tk-note:hover {
+  border-color: #dadce0;
+}
+
+.tk-name:focus,
+.tk-note:focus {
+  border-color: var(--tone-track);
+  background: var(--panel);
+  outline: none;
+}
+
+.tk-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tk-color {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+}
+
+.tk-color.on {
+  box-shadow: 0 0 0 2px var(--text);
+}
+
+/* запись трека без пути — сначала вид активности (content/tracks.js): окно посреди экрана, значки сеткой */
+.rec-kinds {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.rec-kinds-card {
+  width: min(420px, 100%);
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  padding: 14px 10px 10px;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.rec-kinds-title {
+  padding: 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.rec-kinds-sub {
+  padding: 4px 6px 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.rec-kinds-list {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+}
+
+.rec-kind {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 2px 8px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+
+.rec-kind:hover {
+  background: var(--panel-hover);
+}
+
+.rec-review .rec-kinds-card {
+  width: min(560px, 100%);
+}
+
+.rec-review .rec-kinds-title {
+  margin-bottom: 8px;
+}
+
+.rec-review .tk-chart {
+  margin-top: 8px;
+}
+
+.rec-kinds-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.rec-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.15));
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.rec-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.rec-icon-btn:not(:disabled):hover {
+  background: color-mix(in srgb, var(--tone-track) 10%, var(--panel));
+}
+
+.rec-icon-btn[data-act="save"] {
+  background: var(--tone-track);
+  border-color: var(--tone-track);
+  color: #fff;
+}
+
+.rec-kinds-cancel {
+  display: block;
+  margin: 8px 0 0 auto;
+}
+
+/* вид активности: кнопка со значком и список */
+.tk-kind {
+  position: relative;
+  margin: 0 6px 8px;
+}
+
+.tk-kind-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 7px;
+}
+
+.tk-kind-list {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 230px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+/* список видов от долгого нажатия на заголовок открытого трека — сверху окна */
+.tk-kind-head {
+  height: 0;
+  margin: 0 6px;
+}
+
+.tk-kind-head .tk-kind-list {
+  top: 0;
+}
+
+.tk-kind-list[hidden] {
+  display: none;
+}
+
+.tk-kind-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tk-kind-item:hover {
+  background: var(--panel-hover);
+}
+
+.tk-kind-item.on {
+  background: var(--active);
+}
+
+/* график с ручками выбора куска */
+.tk-plot {
+  position: relative;
+}
+
+.tk-out {
+  fill: rgba(60, 64, 67, 0.18);
+}
+
+.tk-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  margin-left: -12px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.tk-handle::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 11px;
+  width: 2px;
+  background: #ff6d00;
+}
+
+.tk-handle::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 12px);
+  left: 6px;
+  width: 12px;
+  height: 24px;
+  border-radius: 4px;
+  background: #ff6d00;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.tk-leg-zoom {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.tk-sel-info {
+  margin: 0 6px 6px;
+  font-size: 12px;
+}
+
+.tk-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 6px 12px;
+}
+
+.tk-edit .text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 7px;
+}
+
+.tk-edit svg {
+  flex: none;
+}
+
+.tk-edit .text-btn:disabled,
+.tk-restore:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tk-restore {
+  margin: 0 6px 10px;
+}
+
+/* отмеченная на графике точка (там можно разрезать) */
+.tk-pin {
+  stroke: #ff6d00;
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.tk-edit .text-btn.on {
+  border-color: #ff6d00;
+  background: color-mix(in srgb, #ff6d00 14%, #fff);
+}
+
+/* «Склеить с треком…» — список в виде кнопки со значком */
+.tk-merge-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 4px 5px 7px;
+}
+
+.tk-merge-wrap.off {
+  opacity: 0.45;
+}
+
+.tk-merge {
+  max-width: 190px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tk-draw-hint {
+  color: #e65100;
+}
+
+/* отрезки по км */
+.tk-split-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 6px 6px;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.tk-split-head span {
+  margin-right: auto;
+}
+
+.tk-chip {
+  padding: 3px 8px;
+  border: 1px solid #dadce0;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tk-chip.on {
+  border-color: var(--tone-track);
+  background: color-mix(in srgb, var(--tone-track) 12%, #fff);
+}
+
+.tk-splits {
+  width: calc(100% - 12px);
+  margin: 0 6px 10px;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tk-splits th {
+  color: var(--muted);
+  font-weight: normal;
+  text-align: right;
+  padding: 2px 4px;
+}
+
+.tk-splits td {
+  text-align: right;
+  padding: 4px;
+  border-top: 1px solid #eee;
+}
+
+.tk-splits th:first-child,
+.tk-splits td:first-child {
+  text-align: left;
+}
+
+.tk-splits tbody tr {
+  cursor: pointer;
+}
+
+.tk-splits tbody tr:hover {
+  background: var(--panel-hover);
+}
+
+.tk-splits tbody tr.on {
+  background: color-mix(in srgb, #ff6d00 14%, #fff);
+}
+
+/* папка в списке альбомов: стрелка раскрывает её альбомы, обложка — стопкой (тонкий кант, не тень) */
+.al-line {
+  display: flex;
+  align-items: center;
+}
+
+.al-chev {
+  transition: transform 0.15s;
+}
+
+.al-chev.open {
+  transform: rotate(90deg);
+}
+
+.al-stack {
+  box-shadow: 3px -3px 0 -1px var(--panel), 3px -3px 0 0 var(--tone-my);
+  margin: 3px 3px 0 0;
+}
+
+.al-line .tr-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel-btn[hidden] {
+  display: none;
+}
+
+/* наибольшее и наименьшее на графике трека */
+.tk-mark {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  margin-top: -3px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.85);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tk-mark-down {
+  transform: translate(-50%, 0);
+  margin-top: 3px;
+}
+
+.tk-mark-l { transform: translate(-4px, -100%); }
+.tk-mark-r { transform: translate(calc(-100% + 4px), -100%); }
+.tk-mark-down.tk-mark-l { transform: translate(-4px, 0); }
+.tk-mark-down.tk-mark-r { transform: translate(calc(-100% + 4px), 0); }
+
+.tk-mark-ele { color: var(--tone-track); }
+.tk-mark-speed { color: var(--tone-photo); }
+
+/* подъёмники на графике (горные лыжи) */
+/* фото на треке: чёрточки на графике и лента снимков под ним */
+.tk-photo-mark { fill: var(--tone-my); }
+.tk-photos { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; }
+.tk-photo { position: relative; flex: 0 0 auto; width: 72px; height: 72px; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: #eee; cursor: pointer; }
+.tk-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tk-photo.on { border-color: var(--tone-my); }
+.tk-photo-time { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11px; color: #fff; background: rgba(0, 0, 0, .45); text-align: center; line-height: 16px; }
+.tk-lift {
+  fill: rgba(60, 64, 67, 0.12);
+}
+
+/* ползунок под графиком: какая часть трека видна */
+.tk-scroll {
+  position: relative;
+  height: 16px;
+  margin-top: 6px;
+  border-radius: 7px;
+  background: #eceef3;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.tk-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  min-width: 32px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--tone-track) 55%, #fff);
+  cursor: grab;
+}
+
+/* края ползунка — ручки: потянуть — график крупнее */
+.tk-grip {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 14px;
+  border-radius: 4px;
+  background: var(--tone-track);
+  cursor: ew-resize;
+}
+
+.tk-grip::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: 6px;
+  border-left: 1.5px solid rgba(255, 255, 255, 0.8);
+  border-right: 1.5px solid rgba(255, 255, 255, 0.8);
+  box-sizing: border-box;
+}
+
+.tk-grip-a {
+  left: 0;
+}
+
+.tk-grip-b {
+  right: 0;
+}
+
+.tk-splits th {
+  white-space: normal;
+  line-height: 1.15;
+  vertical-align: bottom;
+}
+
+
+/* список раздела в его панели (страны, языки) — флаг или значок слева */
+.home-line {
+  display: flex;
+  align-items: center;
+}
+
+.home-line > .tr-row {
+  flex: 1;
+  min-width: 0;
+  cursor: default;
+}
+
+.home-line > .tr-row:hover {
+  background: none;
+}
+
+.home-row .tr-icon {
+  order: -1;
+  background: none;
+  color: var(--muted);
+}
+
+.home-row .tr-icon img {
+  width: 26px;
+  height: 18px;
+  border-radius: 3px;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+.home-row.selected {
+  background: var(--active);
+}
+
+/* строку поиска спрятали — окно раздела слева прячется вместе с ней (не закрывается: вернётся с ней) */
+body.search-hidden .panel-left {
+  display: none;
+}
+
+/* карточка раздела — своя панель под строкой поиска, над подсказками; свёрнута — значок в строке */
+.search-card {
+  margin-top: 6px;
+  overflow: visible;
+}
+
+.search-card .nav-card {
+  margin: 0;
+  background: none;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* сжатая ползунком — без полосы прокрутки рядом с крестиком; листается колесом и пальцем */
+  scrollbar-width: none;
+}
+
+/* ползунок внизу карточки пути (Грегори 2026-11-13): вверх — до самой шапки, вниз — во всю высоту */
+.search-card > .search-grip {
+  margin-top: -6px;
+}
+
+/* окно слева свёрнуто — оно значком в строке поиска (core/search.js), места на карте не занимает */
+.panel.folded {
+  display: none;
+}
+
+.search-panel-btn,
+.search-card-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.search-panel-btn:hover,
+.search-card-btn:hover {
+  background: var(--panel-hover);
+}
+
+.search-panel-btn[hidden],
+.search-card-btn[hidden] {
+  display: none;
+}
+
+.search-panel-btn {
+  color: var(--text);
+}
+
+/* стрелка висящего маршрута — во всю кнопку (была точкой: значок внутри обёртки не растягивался) */
+.search-card-arrow {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: #e53935;
+}
+
+.search-card-arrow svg,
+.search-panel-btn svg {
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+}

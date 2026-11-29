@@ -1,0 +1,707 @@
+/* «Куда идти» и маршрут (content/navigation.js, core/route.js), окна на карте, подписи кнопок, бегущие линии ветра, меню. Часть общего стиля: цвета и размеры — в core/style.css, файлы подключаются по порядку в index.html */
+
+/* ---------- «Куда идти» — карточка цели в окне «Навигация» (content/navigation.js) ---------- */
+.nav-card {
+  margin: 2px 4px 10px;
+  padding: 8px 6px 8px 10px;
+  border-radius: var(--radius);
+  background: var(--panel-hover);
+}
+
+.nav-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nav-card .go-ways {
+  margin-top: 6px;
+}
+
+.nav-way {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.nav-results {
+  display: flex;
+  flex-direction: column;
+}
+
+.go-arrow {
+  flex: none;
+  display: flex;
+  color: #e53935;
+}
+
+.go-arrow[hidden] {
+  display: none;
+}
+
+/* стрелка «ко мне» в ряду способов — справа, красная (как стрелка пути в барабане) */
+.go-pos {
+  margin-left: auto;
+  color: #e53935;
+}
+
+.go-pos > svg {
+  transition: transform 0.3s;
+}
+
+.go-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+/* длинное «6,1 км на северо-восток» на телефоне переносится, а не наезжает на значки */
+.go-main {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.go-sub {
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.go-ways {
+  flex: none;
+  display: flex;
+  gap: 2px;
+}
+
+.go-way,
+.go-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.go-way:hover:not(:disabled),
+.go-close:hover {
+  background: var(--panel-hover);
+}
+
+.go-way.on {
+  background: var(--active);
+}
+
+.go-way:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* окно места при навигации (Грегори 2026-11-09): слева направо — стрелка «Сюда», «Добавить», «Поделиться»,
+   «Отметить»; кнопки как в карточке пути, значки почти во всю кнопку; последней — узкая «⋯» */
+.go-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  margin-top: 8px;
+  /* шесть кнопок (Сюда, Старт, Добавить, Финиш, Поделиться, Отметить) — ряд занимает и правое поле, до края 4 точки */
+  margin-right: calc(4px - var(--pr));
+}
+
+/* окно с рядом кнопок — по ряду, без пустого поля справа (Грегори 2026-11-14: «забрать пол сантиметра справа») */
+.maplibregl-popup-content:has(.go-actions) {
+  box-sizing: border-box;
+  max-width: 252px;
+}
+
+.go-actions[hidden],
+.go-more[hidden] {
+  display: none;
+}
+
+.go-act,
+.go-more {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.go-act:hover,
+.go-more:hover {
+  background: var(--panel-hover);
+}
+
+/* значки кнопок — один размер, 28 точек: окно места, барабан, лупа поиска (Грегори 2026-11-14: «размеры
+   значков не имеют аналогов — окна меньше, барабан и лупу больше») */
+.go-act > svg,
+.go-navon > svg,
+.layers-circle > svg,
+.search-box > .search-go > svg {
+  width: 28px;
+  height: 28px;
+}
+
+.go-here {
+  color: var(--tone-nav);
+}
+
+.go-act:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: none;
+}
+
+.go-begin {
+  color: #2e9d43;
+}
+
+/* старт маршрута на карте — зелёный кружок с треугольником «вперёд» */
+.go-start {
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+}
+
+/* пройденная точка маршрута — бледнее (только в этой поездке) */
+.go-passed {
+  opacity: 0.45;
+}
+
+.go-flagit.on {
+  color: #e53935;
+}
+
+/* кнопки ряда делят его поровну, «⋯» — узкая, последней (Грегори 2026-11-15: «многоточие правей») */
+.go-actions > .go-act {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.go-actions > .go-more {
+  flex: 0 0 24px;
+  width: 24px;
+}
+
+.maplibregl-popup-content.has-more {
+  --pr: 66px;
+}
+
+.maplibregl-popup-content:has(.go-more[hidden]) {
+  --pr: 34px;
+}
+
+/* без навигации кнопок места нет — только «Навигация» в шапке у крестика (Грегори 2026-11-14);
+   с навигацией — полный ряд (core/route.js, navUi; Грегори 2026-11-14) */
+body.go-nav-off .go-actions,
+body.go-nav-off .go-more,
+body.go-nav-off .go-menu {
+  display: none;
+}
+
+.go-navon {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 0;
+  right: 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--tone-nav);
+  cursor: pointer;
+}
+
+.go-navon:hover {
+  background: var(--panel-hover);
+}
+
+/* навигация включена — кнопка затенена, щелчок выключает (Грегори 2026-11-15) */
+.go-navon.on {
+  background: var(--active);
+}
+
+/* меню «⋯» — над рядом, у правого края */
+.go-menu {
+  position: absolute;
+  bottom: 52px;
+  right: 4px;
+  z-index: 2;
+}
+
+/* остановка по пути на карте — синий кружок с номером */
+.go-stop {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #0a5cff;
+  color: #fff;
+  border: 2px solid #fff;
+  box-shadow: var(--shadow);
+  font: 700 13px var(--font);
+}
+
+/* отметка — красный флажок с белым кантом, древко в точке */
+.go-mark {
+  width: 30px;
+  height: 30px;
+  color: #e53935;
+  cursor: pointer;
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
+}
+
+.go-mark svg {
+  width: 30px;
+  height: 30px;
+}
+
+/* остановки в карточке пути */
+.go-stops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0;
+}
+
+.go-stop-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 2px 2px 8px;
+  border-radius: 14px;
+  background: var(--panel-hover);
+  font-size: 13px;
+}
+
+.go-stop-chip > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.go-stop-chip > b {
+  color: #0a5cff;
+}
+
+.go-stop-x {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+
+/* флаг страны в списке «Куда» — как в альбомах */
+.history-flag {
+  width: 24px;
+  height: 16px;
+  object-fit: cover;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+/* история: значок сохранённого маршрута перед названием, переименование прямо в строке */
+.history-icon {
+  display: inline-flex;
+  vertical-align: -4px;
+  margin-right: 6px;
+  color: var(--tone-nav);
+}
+
+/* значок записи стоит вместо ручки (Грегори 2026-11-22): тянуть за него так же */
+.search-drag.history-icon {
+  display: grid;
+  margin-right: 0;
+  vertical-align: 0;
+}
+
+.history-rename {
+  flex: 1;
+  min-width: 0;
+  margin: 4px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--tone-nav);
+  border-radius: 6px;
+  font: inherit;
+}
+
+/* крестик окна на карте — крупный, толстой линией (правило больших значков) */
+.maplibregl-popup-close-button {
+  width: 32px;
+  height: 32px;
+  font-size: 0;
+  border-radius: 50%;
+  background: no-repeat center / 22px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='%233c4043' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+.maplibregl-popup-close-button:hover {
+  background-color: var(--panel-hover);
+}
+
+/* подпись кнопки по долгому нажатию на телефоне и при наведении мыши (core/touch-tip.js); мышь ушла — гаснет;
+   вид — как подписи карусели: текст с белой каймой, без подложки (Грегори 2026-11-22) */
+.hover-tip {
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+.hover-tip.on {
+  opacity: 1;
+  transition-duration: 0.1s;
+}
+
+.touch-tip {
+  position: fixed;
+  z-index: 100;
+  max-width: min(80vw, 320px);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff;
+  line-height: 1.3;
+  pointer-events: none;
+}
+
+/* при старте — логотип (из travel-earth) во весь кружок, без фона; после первого щелчка его больше нет */
+.search-toggle.drop,
+.search-toggle.drop:hover {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+}
+
+.search-toggle .start-logo {
+  width: calc(var(--button) + 4px);
+  height: calc(var(--button) + 4px);
+  object-fit: contain;
+  pointer-events: none;
+}
+
+/* компьютер: строка поиска — шириной с окно раздела и вровень с ним (Грегори 2026-11-06) */
+@media (min-width: 601px) {
+  .search {
+    left: var(--gap);
+    width: 400px;
+  }
+}
+
+/* ⓘ раскрыта — шире вдвое (Грегори 2026-11-06: «получается очень высоким»), первой строкой — версия */
+.maplibregl-ctrl-attrib.maplibregl-compact-show {
+  width: min(320px, calc(100vw - var(--button) - var(--side-l) - 2 * var(--gap)));
+  max-width: none;
+  box-sizing: border-box;
+}
+
+.maplibregl-ctrl-attrib .attrib-version {
+  display: none;
+  font-weight: 600;
+}
+
+.maplibregl-ctrl-attrib.maplibregl-compact-show .attrib-version {
+  display: block;
+  /* по левому краю — вровень с текстом источников (Грегори 2026-11-10) */
+  text-align: left;
+  padding: 2px 0;
+}
+
+/* маршрут в списке «Куда» (Грегори 2026-11-10): шапка — назад, значок и название, «Поделиться», «Сохранить трек»;
+   ниже его точки, как история: номер остановки, у финиша флажок */
+/* низ списка точек маршрута: способы пути и «Сохранить маршрут» — и без навигации (Грегори 2026-11-22) */
+.route-view-foot {
+  padding: 6px 8px 4px;
+  border-top: 1px solid var(--panel-hover);
+}
+
+.route-view-foot .go-ways {
+  justify-content: space-between;
+}
+
+.route-view-save {
+  margin-left: auto;
+}
+
+.route-view-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px 4px 2px;
+  border-bottom: 1px solid var(--panel-hover);
+}
+
+.route-view-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.route-view-back,
+.route-view-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.route-view-btn {
+  color: var(--tone-nav);
+}
+
+.route-view-back:hover,
+.route-view-btn:hover {
+  background: var(--panel-hover);
+}
+
+.route-view-btn svg,
+.route-view-back svg {
+  width: 30px;
+  height: 30px;
+}
+
+.route-pt-n {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #0a5cff;
+  color: #fff;
+  font: 700 12px var(--font);
+}
+
+/* окно отметки или точки маршрута: что это (Отметка, Остановка 2, Финиш) */
+.popup-role {
+  margin-top: 2px;
+  color: var(--tone-nav);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* точки маршрута в карточке пути: номер остановки / флажок финиша, название, крестик */
+.go-stops {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+.go-pt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.go-pt-n {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  color: var(--tone-nav);
+}
+
+.go-pt-t {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+/* название места, адрес — строкой ниже (Грегори 2026-11-13) */
+.go-pt-title,
+.go-pt-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.go-pt-sub {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.go-stop-x:hover {
+  background: var(--panel-hover);
+}
+
+/* бегущие линии ветра (layers/weather.js) — над картой, под значками и окнами, щелчки — сквозь */
+.wind-flow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* меню кнопки барабана — карусель на месте барабана (Грегори 2026-11-22: «заменяет на том же месте первый»), крутится
+   так же; значок — кнопка как на барабане, подпись слева от неё и едет вместе с ней; top и bottom — как у барабана */
+.layers-sub.carousel {
+  display: block;
+  right: calc(var(--side-r) - var(--gap) * 1.5);
+  width: calc(var(--button) + 3 * var(--gap));
+  max-height: none;
+  overflow: visible;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.layers-sub.carousel[hidden] {
+  display: none;
+}
+
+/* появляется на месте прежней; шаг назад — растворяется (melting), прежняя возвращается справа */
+.layers-sub.carousel {
+  transition: transform 0.25s, opacity 0.3s;
+  animation: carousel-in 0.25s ease;
+}
+
+@keyframes carousel-in {
+  from { opacity: 0; transform: scale(0.92); }
+}
+
+.layers-sub.carousel.melting {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.layers-sub.carousel.melting .wheel-cell {
+  pointer-events: none;
+}
+
+/* значок — посередине, как кнопка барабана */
+.carousel .wheel-cell {
+  left: auto;
+  right: calc(50% - var(--button) / 2);
+}
+
+/* карусель ловит только значки; подпись — не кнопка, под ней карта */
+.carousel:not(.melting):not(.away) .layers-icon {
+  pointer-events: auto;
+}
+
+.carousel .layers-item > span {
+  pointer-events: none !important;
+}
+
+.carousel .layers-item,
+.carousel .layers-item:hover,
+.carousel .layers-item.on {
+  height: var(--button);
+  /* подпись — дальше дуги */
+  gap: 16px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* подпись — без подложки, текст с белой каймой (как у барабана); включённая — цветом группы */
+.carousel .layers-item > span {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff;
+}
+
+.carousel .layers-item.on > span {
+  color: color-mix(in srgb, var(--tone) 75%, #000);
+}
+
+/* значки карусели — один вид (Грегори 2026-11-24: «разное оформление кнопок… приведём к одному виду»):
+   белый кружок в кольце — цвета слоя на карте, иначе цвета группы; включено — светлая заливка и галочка.
+   Отличается от заливных кнопок барабана позади — карусель не сливается с ним */
+.carousel .layers-icon {
+  position: relative;
+  width: var(--button);
+  height: var(--button);
+  border-width: 3px;
+  border-color: var(--tone);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.carousel .layers-icon > svg {
+  width: 28px;
+  height: 28px;
+}
+
+.carousel .layers-item:hover .layers-icon {
+  background: var(--panel-hover);
+}
+
+.carousel .layers-item.on .layers-icon {
+  background: color-mix(in srgb, var(--tone) 22%, var(--panel));
+}
+
+.carousel .layers-item.on:hover .layers-icon {
+  background: color-mix(in srgb, var(--tone) 32%, var(--panel));
+}
+
+.carousel .layers-item.on .layers-icon::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-sizing: border-box;
+  background: var(--tone) no-repeat center / 11px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round' d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+
+/* «Карты» — миниатюра в кольце, выбранная — в кольце цвета группы */
+.carousel .layers-icon.thumb {
+  border-color: var(--panel-hover);
+}
+
+.carousel .layers-item.selected .layers-icon.thumb {
+  border-color: var(--tone);
+}
+
+.carousel .layers-wait {
+  white-space: nowrap;
+}
+
+.carousel .layers-item:hover .layers-icon.thumb {
+  background: var(--panel-hover);
+}

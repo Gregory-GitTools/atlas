@@ -1,0 +1,533 @@
+/* Левая панель разделов (Языки, Экскурсии, Альбомы), разговорник, экскурсии. Часть общего стиля: цвета и размеры — в core/style.css, файлы подключаются по порядку в index.html */
+
+/* ---------- левая панель (Языки, Экскурсии, Альбомы) — под строкой поиска ---------- */
+.panel.panel-left {
+  top: calc(var(--top-inset) + var(--gap) + 48px);
+  left: var(--gap);
+  right: auto;
+  width: 400px;
+  max-width: calc(100vw - 2 * var(--gap));
+  /* снизу — не меньше 200 точек и не на ленте прогноза (--bottom-clear, core/popups.js) */
+  max-height: calc(100vh - var(--top-inset) - 48px - 3 * var(--gap) - max(200px, var(--bottom-clear, 0px)));
+}
+
+/* поиск спрятан двойным щелчком по лупе — панели слева поднимаются к верху */
+.search-hidden .search {
+  display: none;
+}
+
+.search-hidden .panel.panel-left {
+  top: calc(var(--top-inset) + var(--gap));
+}
+
+/* телефон: окно раздела — шириной со строку поиска (Грегори 2026-11-06): справа столбик под логотипом
+   и барабан, окно под них не заходит */
+@media (max-width: 600px) {
+  .panel.panel-left {
+    left: var(--side-l);
+    right: calc(var(--side-r) + var(--gap) + var(--button));
+    width: auto;
+    max-width: none;
+    max-height: min(55vh, calc(100vh - var(--top-inset) - 48px - 3 * var(--gap) - var(--bottom-clear, 0px)));
+  }
+}
+
+/* невысокий широкий экран (магнитола лёжа; в крупном виде core/ui-scale.js — 1024×576): окно слева — почти
+   до низа (над кнопками «Где я» и компасом), лента прогноза — плотнее: строки без промежутков, значки мельче,
+   источник — в строке шапки (Грегори 2026-11-17: лента занимала почти половину экрана) */
+@media (min-width: 601px) and (max-height: 640px) {
+  .panel.panel-left {
+    max-height: calc(100vh - var(--top-inset) - 48px - 3 * var(--gap) - max(120px, var(--bottom-clear, 0px)));
+  }
+
+  .wx-bar {
+    bottom: calc(var(--gap) + var(--button) + 4px);
+    padding: 0 6px 2px;
+  }
+
+  .wx-bar-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .wx-bar-when {
+    padding: 4px 6px;
+  }
+
+  .wx-bar .wx-grid {
+    border-spacing: 1px 1px;
+    line-height: 15px;
+  }
+
+  .wx-bar .wx-grid td {
+    padding: 1px 0;
+  }
+
+  .wx-bar .wx-grid .wx-sky {
+    padding: 0;
+  }
+
+  .wx-bar .wx-grid .wx-sky svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .wx-bar-body .wx-src {
+    margin-top: 0;
+    font-size: 10px;
+  }
+}
+
+/* столбик раздела, пока список грузится */
+.layers-wait {
+  padding: 8px 14px;
+  border-radius: 18px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+  box-shadow: var(--shadow);
+}
+
+/* ---------- разговорник ---------- */
+.pb-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.pb-tab {
+  padding: 5px 12px;
+  border: none;
+  border-radius: 14px;
+  background: var(--panel-hover);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pb-tab.on {
+  background: var(--active);
+  font-weight: 600;
+}
+
+.pb-bar {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -4px -4px 6px;
+  padding: 4px;
+  background: var(--panel);
+}
+
+.pb-player {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pb-player-label {
+  margin-left: 6px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pb-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.pb-btn:hover {
+  background: var(--panel-hover);
+}
+
+.pb-btn.on {
+  background: var(--active);
+}
+
+.pb-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pb-section {
+  border-top: 1px solid var(--panel-hover);
+}
+
+.pb-section[hidden] {
+  display: none;
+}
+
+.pb-sec-title {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 8px 2px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pb-sec-title::after {
+  content: "";
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+
+.pb-section.shut .pb-sec-title::after {
+  transform: rotate(-45deg);
+}
+
+.pb-section.shut .pb-sec-body {
+  display: none;
+}
+
+.pb-sec-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 10px;
+}
+
+.pb-idea,
+.pb-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.pb-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pb-sub {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* фраза: по-русски, на языке страны, произношение; звучащая — светлой заливкой */
+.pb-phrase {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 8px;
+  background: var(--panel-hover);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pb-phrase[hidden] {
+  display: none;
+}
+
+.pb-phrase:hover {
+  background: color-mix(in srgb, var(--tone-lang) 12%, #fff);
+}
+
+.pb-phrase.speaking {
+  background: color-mix(in srgb, var(--tone-lang) 24%, #fff);
+}
+
+.pb-ru {
+  font-size: 13px;
+}
+
+.pb-foreign {
+  margin-top: 2px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pb-say {
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.pb-source {
+  font-size: 12px;
+}
+
+.pb-source a {
+  color: var(--accent);
+}
+
+/* ---------- экскурсии ---------- */
+.tr-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 6px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tr-row:hover {
+  background: var(--panel-hover);
+}
+
+.tr-icon,
+.tr-num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--tone-tour);
+  color: #fff;
+}
+
+.tr-num {
+  width: 24px;
+  height: 24px;
+  margin-right: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tr-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tr-row-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tr-row-sub {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tr-group {
+  margin: 10px 6px 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.tr-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tr-sec-head {
+  display: flex;
+  align-items: center;
+}
+
+.tr-sec-title {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 8px 2px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tr-fold {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.tr-fold::after {
+  content: "";
+  display: block;
+  width: 7px;
+  height: 7px;
+  margin: auto;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+
+.tr-section.shut .tr-fold::after {
+  transform: rotate(-45deg);
+}
+
+/* выделенная остановка — светлой заливкой цвета экскурсий */
+.tr-section.current {
+  margin: 0 -6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--tone-tour) 10%, #fff);
+}
+
+.tr-facts {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tr-features {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.tr-link {
+  align-self: flex-start;
+  padding: 5px 12px;
+  border: none;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--tone-lang) 18%, #fff);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tr-listen {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--panel-hover);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.tr-listen p {
+  margin: 4px 0 0;
+}
+
+.tr-listen-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tr-listen-title {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* слайд-шоу аудиогида — справа внизу над лентой фото (на телефоне — во всю ширину над ней) */
+.tr-slides {
+  position: fixed;
+  right: calc(var(--button) + 3 * var(--gap));
+  bottom: 96px;
+  z-index: 18;
+  width: 320px;
+  height: 214px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: #000;
+  box-shadow: var(--shadow);
+}
+
+.tr-slides[hidden] {
+  display: none;
+}
+
+.tr-slides img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+.tr-slides img.on {
+  opacity: 1;
+}
+
+.tr-slides-cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 14px 8px 4px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.7));
+  color: #fff;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tr-slides-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .tr-slides {
+    left: var(--gap);
+    right: var(--gap);
+    width: auto;
+    height: calc((100vw - 2 * var(--gap)) * 9 / 16);
+  }
+}
