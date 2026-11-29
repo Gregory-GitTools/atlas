@@ -63,6 +63,10 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().addJavascriptInterface(new Track(), "AtlasTrack");
         getBridge().getWebView().addJavascriptInterface(new PhotosJs(), "AtlasPhotos");
         getBridge().getWebView().addJavascriptInterface(new AppJs(), "AtlasApp");
+        speech = new Speech(this, (on) -> { speaking = on; mediaState(); });
+        getBridge().getWebView().addJavascriptInterface(speech, "AtlasSpeech");
+        getBridge().getWebView().addJavascriptInterface(new MediaJs(), "AtlasMedia");
+        self = this;
         phoneMedia();
         popups();
         keepBarsClear();
@@ -83,6 +87,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        if (self == this) self = null;
+        speech.shutdown();
+        MediaService.send(this, MediaService.STOP, "");
         gpsStop();
         super.onDestroy();
     }
@@ -172,6 +179,53 @@ public class MainActivity extends BridgeActivity {
             return Photos.all(MainActivity.this);
         }
         @JavascriptInterface public String place(String id) { return Photos.place(MainActivity.this, id); }
+    }
+
+    // ── звук сайта в фоне (MediaService): сайт (core/app-media.js) говорит, играет ли что-то и что; голос телефона
+    // (Speech) — так же. Играет хоть что-то — служба со строкой в шторке, иначе Samsung усыпляет свёрнутое приложение
+    private static MainActivity self;
+    private Speech speech;
+    private volatile boolean sitePlaying = false, speaking = false;
+    private volatile String siteTitle = "";
+    // кто играет: окно карты и окно плеера (player.html внутри) сообщают каждое за себя
+    private final java.util.Map<String, String> players = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Handler mediaLater = new Handler(Looper.getMainLooper());
+    private boolean mediaOn = false, visible = false;
+
+    @Override public void onStart() { super.onStart(); visible = true; mediaState(); }
+    @Override public void onStop() { visible = false; super.onStop(); }
+
+    private void mediaState() {
+        runOnUiThread(() -> {
+            mediaLater.removeCallbacksAndMessages(null);
+            if (sitePlaying || speaking) {
+                mediaOn = true;
+                MediaService.send(this, MediaService.PLAY, sitePlaying ? siteTitle : "Atlas читает вслух");
+            } else if (mediaOn) {
+                // замолчал — служба уходит не сразу: смена песни или следующее предложение не мигают строкой. В свёрнутом
+                // приложении — через 10 мин: заново служба оттуда не запустится, а экскурсия читает с паузами
+                mediaLater.postDelayed(() -> { mediaOn = false; MediaService.send(this, MediaService.STOP, ""); }, visible ? 3000 : 600000);
+            }
+        });
+    }
+
+    // «Пауза» в шторке: сайт ставит на паузу всё своё
+    static void pauseSite() {
+        MainActivity a = self;
+        if (a == null) return;
+        a.runOnUiThread(() -> {
+            a.speech.stop();
+            a.getBridge().getWebView().evaluateJavascript("window.atlasMediaPause&&atlasMediaPause()", null);
+        });
+    }
+
+    private class MediaJs {
+        @JavascriptInterface public void state(String from, boolean playing, String title) {
+            if (playing) players.put(from, title == null ? "" : title); else players.remove(from);
+            sitePlaying = !players.isEmpty();
+            siteTitle = sitePlaying ? players.values().iterator().next() : "";
+            mediaState();
+        }
     }
 
     // ── номер приложения для ⓘ и «Настроек» сайта (core/version.js)

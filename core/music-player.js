@@ -8,6 +8,7 @@
 // Песни никуда не отправляются. Кнопка справа светится, пока играет (канал atlas-player)
 import { cacheGet, cacheSet } from "./storage.js";
 import { id3, fromName } from "./id3.js";
+import "./app-media.js"; // приложение Android: играет и в фоне
 
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${d}"/></svg>`;
 const NOTE = svg("M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z");
@@ -169,6 +170,7 @@ function playAt(list, i) {
   if (url) URL.revokeObjectURL(url);
   url = URL.createObjectURL(s.file);
   audio.src = url;
+  audio.title = [s.artist, s.title].filter(Boolean).join(" — "); // для строки в шторке приложения (app-media.js)
   audio.play().catch(() => {});
   const a = albumOf(s);
   if ("mediaSession" in navigator) {

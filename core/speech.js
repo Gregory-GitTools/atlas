@@ -4,15 +4,19 @@
 // того же региона (it-IT), потом любой it-*. Текст читается по предложениям: Chrome обрывает длинную
 // фразу онлайн-голоса через ~15 с. **Свой голос** (Piper, core/piper.js; выбор — в настройках, «voice.piper»)
 // читает русский текст сам: следующее предложение считается, пока звучит текущее; голос не загрузился или
-// сломался — читает голос браузера
+// сломался — читает голос браузера. **В приложении Android** (окно WebView) speechSynthesis нет — там читает
+// голос телефона, выбранный в его настройках (AtlasSpeech оболочки; Грегори 2026-11-29: «на Samsung перестал
+// слышать озвучку»)
 import * as settings from "./settings.js";
 
-export const canSpeak = () => "speechSynthesis" in window;
+const phone = !("speechSynthesis" in window) && window.AtlasSpeech;
+export const canSpeak = () => "speechSynthesis" in window || !!phone;
 export const piperVoice = () => settings.get("voice.piper") || null;
 const voiceRank = (v) => (/natural|neural|online/i.test(v.name) ? 0 : /google/i.test(v.name) ? 1 : 2);
 const norm = (l) => l.toLowerCase().replace("_", "-");
 
 export function langVoice(lang = "ru-RU") {
+  if (phone) { try { return phone.has(lang) === "no" ? null : { lang }; } catch { return null; } }
   if (!canSpeak()) return null;
   const base = norm(lang).split("-")[0];
   const exact = (v) => (norm(v.lang) === norm(lang) ? 0 : 1);
@@ -24,6 +28,7 @@ export function langVoice(lang = "ru-RU") {
 // новую фразу (опыт travel-earth)
 export function stopSpeech() {
   stopPiper();
+  if (phone) { phoneDone?.(); try { phone.stop(); } catch { /* старая оболочка */ } return; }
   if (canSpeak() && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
 }
 
@@ -82,7 +87,20 @@ export async function tryVoice(id, onProgress) {
   return speakPiper("Здравствуйте! Я буду читать экскурсии и разговорники. Так звучит мой голос.", id);
 }
 
+// голос телефона в приложении: фраза целиком (делит на части оболочка); дочитано или прервано —
+// atlasSpeechDone(номер) от оболочки
+let phoneId = 0, phoneDone = null;
+window.atlasSpeechDone = (id) => { if (id === String(phoneId)) { const d = phoneDone; phoneDone = null; d?.(); } };
+function phoneSpeak(text, lang) {
+  phoneDone?.();
+  return new Promise((resolve) => {
+    phoneDone = resolve;
+    try { phone.speak(String(++phoneId), text, lang); } catch { phoneDone = null; resolve(); }
+  });
+}
+
 function browserSpeak(text, lang) {
+  if (phone && text) return phoneSpeak(text, lang);
   return new Promise((resolve) => {
     if (!canSpeak() || !text) { resolve(); return; }
     speechSynthesis.resume(); // Chrome иногда держит синтезатор на паузе
@@ -107,7 +125,7 @@ function browserSpeak(text, lang) {
 // страницы синтезатор «разблокируется» беззвучной фразой
 let unlocked = false;
 function unlock() {
-  if (unlocked || !canSpeak()) return;
+  if (unlocked || !("speechSynthesis" in window)) return;
   unlocked = true;
   const u = new SpeechSynthesisUtterance(" ");
   u.volume = 0;
@@ -115,4 +133,5 @@ function unlock() {
 }
 for (const ev of ["pointerdown", "touchend", "keydown"]) addEventListener(ev, unlock, { capture: true, once: true });
 // список голосов приходит не сразу
-if (canSpeak()) speechSynthesis.getVoices();
+if ("speechSynthesis" in window) speechSynthesis.getVoices();
+else try { phone?.has("ru-RU"); } catch { /* синтезатор телефона просыпается заранее */ }

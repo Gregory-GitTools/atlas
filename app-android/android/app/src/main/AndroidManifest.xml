@@ -30,6 +30,12 @@
             android:foregroundServiceType="location"
             android:exported="false" />
 
+        <!-- звук сайта (музыка, голос) при свёрнутом приложении и погасшем экране (MediaService) -->
+        <service
+            android:name=".MediaService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -62,5 +68,14 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- «Сохранить файлом» (GPX, KML) — в «Загрузки»; с Android 10 разрешение не нужно -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- музыка и чтение вслух в фоне -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- голос телефона (Speech): Android 11+ показывает синтезаторы речи только так -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 </manifest>

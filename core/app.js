@@ -7,6 +7,7 @@ import { initBasemaps, currentBasemap, styleOf } from "./basemaps.js";
 import { initSearch } from "./search.js";
 import { applyLabels } from "./labels.js";
 import "./touch-tip.js"; // долгое нажатие на телефоне — подпись кнопки
+import "./app-media.js"; // приложение Android: звук играет и в фоне
 import { addScale, addGeolocate, addCompass, addStars, MAX_PITCH } from "./controls.js";
 import { initPopups } from "./popups.js";
 import { initPlaceInfo } from "./place-info.js";

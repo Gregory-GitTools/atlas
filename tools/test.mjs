@@ -885,6 +885,29 @@ try {
   check("голос: в настройках голос браузера и четыре своих, кружок справа, «Послушать»; свой не загрузился — читает голос браузера",
     voice.titles.length === 5 && voice.titles[0] === "Голос браузера" && voice.titles[1] === "Ирина — свой голос" && voice.tries === 5 && voice.checked === 0 && voice.right
     && voice.saved === "ru_RU-irina-medium" && voice.foreign === "" && voice.fallback === "Свой голос не загрузился — читает голос браузера" && voice.back === null, JSON.stringify(voice));
+  // приложение Android: в окне (WebView) нет speechSynthesis — читает голос телефона (AtlasSpeech), а всё звучащее
+  // сообщает оболочке (AtlasMedia — строка в шторке, звук в фоне). Здесь — подставные мосты в отдельном окне
+  const app = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const f = Object.assign(document.createElement("iframe"), { src: "about:blank" }); document.body.append(f); const w = f.contentWindow;
+    delete w.Window.prototype.speechSynthesis; delete w.speechSynthesis;
+    const r = { said: [], states: [], noSynth: !("speechSynthesis" in w) };
+    w.AtlasSpeech = { has: (l) => l === "zu-ZA" ? "no" : "yes", stop() {}, speak: (id, text, lang) => { r.said.push([text, lang]); setTimeout(() => w.atlasSpeechDone(id, true), 50); } };
+    w.AtlasMedia = { state: (from, on, title) => r.states.push([on, title]) };
+    const base = new URL("core/", location.href).href, imp = (m) => w.eval('import("' + base + m + '")');
+    const S = await imp("speech.js"); await imp("app-media.js");
+    r.can = S.canSpeak();
+    r.done = await Promise.race([S.speakText("Проба.", "it-IT").then(() => true), wait(3000).then(() => false)]);
+    const rate = 8000, n = rate * 2, b = new DataView(new ArrayBuffer(44 + n * 2)), s = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+    s(0, "RIFF"); b.setUint32(4, 36 + n * 2, true); s(8, "WAVE"); s(12, "fmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+    b.setUint32(24, rate, true); b.setUint32(28, rate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); s(36, "data"); b.setUint32(40, n * 2, true);
+    const a = new w.Audio(URL.createObjectURL(new Blob([b.buffer], { type: "audio/wav" }))); a.volume = 0.01; a.title = "Певец — Песня";
+    await a.play().catch((e) => { r.playErr = String(e); }); await wait(300);
+    r.pause = typeof w.atlasMediaPause; w.atlasMediaPause(); await wait(300);
+    f.remove();
+    return r; })()`);
+  check("приложение: голос телефона (AtlasSpeech) вместо голоса браузера; звучащее — в шторку (AtlasMedia), «Пауза» оттуда ставит на паузу",
+    app.noSynth && app.can && app.done && app.said.length === 1 && app.said[0][0] === "Проба." && app.said[0][1] === "it-IT"
+    && JSON.stringify(app.states) === JSON.stringify([[true, "Певец — Песня"], [false, ""]]), JSON.stringify(app));
   // ревизия 2026-11-05/06: шестерёнка — в барабане разделов; 2026-11-21: кнопки языка под логотипом нет; ⓘ при запуске свёрнута; пустая строка состояния не видна
   const misc = await run(`({ lang: !document.querySelector(".lang-btn, .dock") && !!document.querySelector('.wheel-content .layers-circle[data-key="settings"]'), inSearch: !!document.querySelector(".search-box .lang-btn"),
     attrib: document.querySelector(".maplibregl-ctrl-attrib")?.classList.contains("maplibregl-compact-show"),
