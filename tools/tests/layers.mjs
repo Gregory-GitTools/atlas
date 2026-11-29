@@ -473,12 +473,12 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
     const u0 = await run(st);
     check(`размер: ${CAR ? "на магнитоле сам крупный, карта не размыта" : "обычный"}`, CAR ? u0.s === 1.25 && u0.w === 1024 && u0.h === 576 && u0.pr === 1.25 * u0.dpr : u0.s === 1 && u0.pr === u0.dpr, JSON.stringify(u0));
     const ui = await run(`(async () => { (await import("./core/events.js")).emit("settings-open"); await new Promise((r) => setTimeout(r, 800));
-      const b = [...document.querySelectorAll(".size-btn")]; return { n: b.length, off: b.map((x) => x.disabled), on: b.map((x) => x.classList.contains("on")), why: document.querySelector(".size-why")?.textContent }; })()`);
+      const b = [...document.querySelectorAll(".size-btn:not(.night-btn)")]; return { n: b.length, off: b.map((x) => x.disabled), on: b.map((x) => x.classList.contains("on")), why: document.querySelector(".size-why")?.textContent }; })()`);
     if (!PHONE && !CAR) check("размер: на компьютере кнопки неактивны, сказано про Ctrl и +", ui.n === 4 && ui.off.every(Boolean) && ui.why.includes("Ctrl"), JSON.stringify(ui));
     else check("размер: в настройках четыре кнопки, выбрано «Авто»", ui.n === 4 && !ui.off.some(Boolean) && ui.on[0] && !ui.why, JSON.stringify(ui));
     if (PHONE) {
-      const big = await run(`(async () => { document.querySelectorAll(".size-btn")[2].click(); await new Promise((r) => setTimeout(r, 800)); return ${st}; })()`);
-      const back = await run(`(async () => { document.querySelectorAll(".size-btn")[0].click(); await new Promise((r) => setTimeout(r, 800)); return ${st}; })()`);
+      const big = await run(`(async () => { document.querySelectorAll(".size-btn:not(.night-btn)")[2].click(); await new Promise((r) => setTimeout(r, 800)); return ${st}; })()`);
+      const back = await run(`(async () => { document.querySelectorAll(".size-btn:not(.night-btn)")[0].click(); await new Promise((r) => setTimeout(r, 800)); return ${st}; })()`);
       check("размер: «Крупный» на телефоне — страница уже в 1,25 раза, «Авто» — как было", big.s === 1.25 && big.w === 312 && big.pr === 1.25 * big.dpr && back.s === 1 && back.w === u0.w, JSON.stringify({ big, back }));
     }
     await run(settingsToggle);

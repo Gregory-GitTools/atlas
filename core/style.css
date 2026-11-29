@@ -8,6 +8,9 @@
   --panel-hover: #f1f3f4;
   --text: #3c4043;
   --muted: #70757a;
+  --line: #dadce0; /* рамки и разделители */
+  --soft: #f6f7fb; /* подложка внутри окна (графики, карточки) */
+  --halo: #fff; /* обводка подписей и значков на карте */
   --accent: #1a73e8;
 
   /* нажатая кнопка — приглушённая заливка, не белый и не прозрачный фон */
@@ -51,6 +54,27 @@
   --side-r: max(20px, env(safe-area-inset-right, 0px));
   --shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
   --top-inset: env(titlebar-area-height, 0px);
+}
+
+/* ночной режим (core/night.js): окна и кнопки — тёмные, те же переменные; светлая карта обращается фильтром —
+   так и без сети, со скачанными районами («Тёмная» и «Спутник» — как есть). Цвета разделов и групп не меняются */
+:root.night {
+  color-scheme: dark;
+  --panel: #26262c;
+  --panel-hover: #33333b;
+  --text: #e8e8ec;
+  --muted: #a0a0ab;
+  --line: #44444d;
+  --soft: #1f1f24;
+  --halo: #1b1b1f;
+  --accent: #6aa9ff;
+  --active: #2f4a6e;
+  --active-dark: #3a5986;
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+:root.night-map .maplibregl-canvas {
+  filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9);
 }
 
 /* ПРАВИЛО (Грегори 2026-11-05: «всё начинается с еле видных значков — делать их максимально большими»):
@@ -429,7 +453,7 @@ html, body {
 /* текстовая кнопка — одна на всё приложение */
 .text-btn {
   padding: 6px 12px;
-  border: 1px solid #dadce0;
+  border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--panel);
   color: var(--text);
@@ -499,6 +523,11 @@ html, body {
 .size-btn.on:hover {
   border-color: var(--accent);
   background: var(--active);
+}
+
+/* подсказка ночного режима — всегда в две строки: другой режим — окно не прыгает */
+.night-hint {
+  min-height: 2lh;
 }
 
 /* почему «Скачать район» неактивна — заметно, рядом с кнопкой */
@@ -1118,7 +1147,7 @@ html, body {
   border: 9px solid transparent;
   border-top: none;
   border-bottom: 14px solid var(--accent);
-  filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff);
+  filter: drop-shadow(0 0 1.5px var(--halo)) drop-shadow(0 0 1.5px var(--halo));
   display: none;
 }
 

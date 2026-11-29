@@ -54,7 +54,7 @@
   overflow-wrap: anywhere;
   padding: 6px 8px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--tone-track) 8%, #fff);
+  background: color-mix(in srgb, var(--tone-track) 8%, var(--panel));
 }
 
 .tk-fact b {
@@ -76,14 +76,14 @@
   width: 100%;
   height: 120px;
   border-radius: 8px;
-  background: #f6f7fb;
+  background: var(--soft);
   touch-action: none;
   cursor: crosshair;
 }
 
 .tk-ele {
-  fill: color-mix(in srgb, var(--tone-track) 22%, #fff);
-  stroke: color-mix(in srgb, var(--tone-track) 55%, #fff);
+  fill: color-mix(in srgb, var(--tone-track) 22%, var(--panel));
+  stroke: color-mix(in srgb, var(--tone-track) 55%, var(--panel));
   stroke-width: 1;
 }
 
@@ -132,7 +132,7 @@
   padding: 6px 8px;
   border: 1px solid transparent;
   border-radius: 8px;
-  background: #f6f7fb;
+  background: var(--soft);
   color: var(--text);
   font: inherit;
 }
@@ -151,7 +151,7 @@
 
 .tk-name:hover,
 .tk-note:hover {
-  border-color: #dadce0;
+  border-color: var(--line);
 }
 
 .tk-name:focus,
@@ -447,7 +447,7 @@
 
 .tk-edit .text-btn.on {
   border-color: #ff6d00;
-  background: color-mix(in srgb, #ff6d00 14%, #fff);
+  background: color-mix(in srgb, #ff6d00 14%, var(--panel));
 }
 
 /* «Склеить с треком…» — список в виде кнопки со значком */
@@ -492,7 +492,7 @@
 
 .tk-chip {
   padding: 3px 8px;
-  border: 1px solid #dadce0;
+  border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--panel);
   color: var(--text);
@@ -503,7 +503,7 @@
 
 .tk-chip.on {
   border-color: var(--tone-track);
-  background: color-mix(in srgb, var(--tone-track) 12%, #fff);
+  background: color-mix(in srgb, var(--tone-track) 12%, var(--panel));
 }
 
 .tk-splits {
@@ -524,7 +524,7 @@
 .tk-splits td {
   text-align: right;
   padding: 4px;
-  border-top: 1px solid #eee;
+  border-top: 1px solid var(--line);
 }
 
 .tk-splits th:first-child,
@@ -541,7 +541,7 @@
 }
 
 .tk-splits tbody tr.on {
-  background: color-mix(in srgb, #ff6d00 14%, #fff);
+  background: color-mix(in srgb, #ff6d00 14%, var(--panel));
 }
 
 /* папка в списке альбомов: стрелка раскрывает её альбомы, обложка — стопкой (тонкий кант, не тень) */
@@ -579,7 +579,7 @@
   margin-top: -3px;
   padding: 0 3px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.85);
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
   font-size: 10px;
   font-weight: 600;
   line-height: 14px;
@@ -618,7 +618,7 @@
   height: 16px;
   margin-top: 6px;
   border-radius: 7px;
-  background: #eceef3;
+  background: var(--soft);
   cursor: pointer;
   touch-action: none;
 }
@@ -629,7 +629,7 @@
   bottom: 3px;
   min-width: 32px;
   border-radius: 5px;
-  background: color-mix(in srgb, var(--tone-track) 55%, #fff);
+  background: color-mix(in srgb, var(--tone-track) 55%, var(--panel));
   cursor: grab;
 }
 

@@ -255,11 +255,11 @@
 }
 
 .pb-phrase:hover {
-  background: color-mix(in srgb, var(--tone-lang) 12%, #fff);
+  background: color-mix(in srgb, var(--tone-lang) 12%, var(--panel));
 }
 
 .pb-phrase.speaking {
-  background: color-mix(in srgb, var(--tone-lang) 24%, #fff);
+  background: color-mix(in srgb, var(--tone-lang) 24%, var(--panel));
 }
 
 .pb-ru {
@@ -410,7 +410,7 @@
   margin: 0 -6px;
   padding: 0 6px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--tone-tour) 10%, #fff);
+  background: color-mix(in srgb, var(--tone-tour) 10%, var(--panel));
 }
 
 .tr-facts {
@@ -430,7 +430,7 @@
   padding: 5px 12px;
   border: none;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--tone-lang) 18%, #fff);
+  background: color-mix(in srgb, var(--tone-lang) 18%, var(--panel));
   color: var(--text);
   font: inherit;
   font-size: 13px;

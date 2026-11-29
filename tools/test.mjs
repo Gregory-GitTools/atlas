@@ -885,6 +885,35 @@ try {
   check("голос: в настройках голос браузера и четыре своих, кружок справа, «Послушать»; свой не загрузился — читает голос браузера",
     voice.titles.length === 5 && voice.titles[0] === "Голос браузера" && voice.titles[1] === "Ирина — свой голос" && voice.tries === 5 && voice.checked === 0 && voice.right
     && voice.saved === "ru_RU-irina-medium" && voice.foreign === "" && voice.fallback === "Свой голос не загрузился — читает голос браузера" && voice.back === null, JSON.stringify(voice));
+  // ночной режим (ROADMAP): в Настройках «Авто» (по закату и восходу), «Всегда», «Выключен»; ночью окна тёмные,
+  // светлая карта обращена фильтром, тёмная («Тёмная», «Спутник») — как есть; кнопки и подсказка не прыгают
+  const night = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    (await import("./core/events.js")).emit("settings-open"); await wait(400);
+    const E = await import("./core/events.js"), B = await import("./core/basemaps.js"), N = await import("./core/night.js"), set = await import("./core/settings.js");
+    const sp = document.querySelector('[data-panel="settings"]'), btn = (m) => sp.querySelector('.night-btn[data-mode="' + m + '"]');
+    const hint = () => btn("auto").parentElement.nextElementSibling;
+    const root = document.documentElement, canvas = document.querySelector(".maplibregl-canvas");
+    const pos = () => [...btn("auto").parentElement.children].map((b) => Math.round(b.getBoundingClientRect().left)).join() + "/" + Math.round(hint().getBoundingClientRect().height);
+    const state = () => ({ night: root.classList.contains("night"), filter: getComputedStyle(canvas).filter.includes("invert"), bg: getComputedStyle(sp).backgroundColor,
+      on: [...sp.querySelectorAll(".night-btn.on")].map((b) => b.dataset.mode).join(), hint: hint().textContent, pos: pos() });
+    const r0 = { mode: N.nightMode() }; btn("off").click(); await wait(100);
+    const r = { titles: [...btn("auto").parentElement.children].map((b) => b.textContent).join(), was: r0.mode, first: state() };
+    btn("on").click(); await wait(100); r.on = state(); r.saved = set.get("ui.night");
+    E.emit("basemap", { id: "dark", dark: true }); await wait(50); r.darkMap = state();
+    E.emit("basemap", { id: B.currentBasemap().id, dark: !!B.currentBasemap().dark });
+    btn("off").click(); await wait(100); r.off = state();
+    btn("auto").click(); await wait(100); r.auto = state(); r.autoSaved = set.get("ui.night"); r.expect = N.nightInfo().dark;
+    return r; })()`);
+  check("ночной режим: «Авто», «Всегда», «Выключен» в Настройках; ночью окна тёмные, светлая карта обращена, тёмная — как есть; ничего не прыгает",
+    night.titles === "Авто,Всегда,Выключен" && night.was === "auto" && night.first.on === "off" && !night.first.night && night.first.hint
+    && night.on.night && night.on.filter && night.on.bg === "rgb(38, 38, 44)" && night.on.on === "on" && night.saved === "on" && night.on.hint
+    && night.darkMap.night && !night.darkMap.filter
+    && !night.off.night && !night.off.filter && night.off.bg === "rgb(255, 255, 255)" && night.off.on === "off"
+    && night.auto.night === night.expect && night.auto.on === "auto" && night.autoSaved === null
+    && new Set([night.first.pos, night.on.pos, night.off.pos, night.auto.pos]).size === 1, JSON.stringify(night));
+  await run(`(async () => { (await import("./core/night.js")).setNightMode("on"); return true; })()`);
+  await sleep(1500); await shot("night");
+  await run(`(async () => { (await import("./core/night.js")).setNightMode("off"); document.querySelector('[data-panel="settings"] .panel-btn[title=Закрыть]').click(); return true; })()`);
   // приложение Android: в окне (WebView) нет speechSynthesis — читает голос телефона (AtlasSpeech), а всё звучащее
   // сообщает оболочке (AtlasMedia — строка в шторке, звук в фоне). Здесь — подставные мосты в отдельном окне
   const app = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));

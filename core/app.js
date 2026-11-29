@@ -4,6 +4,7 @@ import { loadAll, modules, toggle, available } from "./modules.js";
 import { initLayersPanel } from "./layers-panel.js";
 import { initSettingsPanel } from "./settings-panel.js";
 import { initBasemaps, currentBasemap, styleOf } from "./basemaps.js";
+import { initNight } from "./night.js";
 import { initSearch } from "./search.js";
 import { applyLabels } from "./labels.js";
 import "./touch-tip.js"; // долгое нажатие на телефоне — подпись кнопки
@@ -114,6 +115,7 @@ initPlaceInfo(ctx);
 initForecast(ctx); // лента прогноза внизу
 initPhotoStrip(ctx);
 initSearch(ctx);
+initNight(ctx); // ночной режим: по солнцу или из Настроек (core/night.js)
 initBasemaps(ctx);
 initLayersPanel(ctx);
 // столбик слева внизу, снизу вверх: настройки, компас 2D/3D, «Где я» — полупрозрачные, как лупа и

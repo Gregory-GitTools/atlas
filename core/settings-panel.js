@@ -12,6 +12,7 @@ import { installSection, openedForInstall } from "./install.js";
 import { VERSION, updated, appVersion } from "./version.js";
 import { VOICES, VOICE_MB, ENGINE_MB } from "./piper.js";
 import { piperVoice, tryVoice, stopSpeech, speakText } from "./speech.js";
+import { NIGHT_MODES, nightMode, setNightMode, nightInfo } from "./night.js";
 
 export const GEAR_ICON = `<svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54a7.4 7.4 0 0 0-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54a7.4 7.4 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.48.48 0 0 0-.12-.61l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>`;
 
@@ -35,6 +36,7 @@ export function initSettingsPanel(ctx) {
     // версия (Грегори 2026-11-21: «напиши в информации и в настройках»)
     body.push(h("p", "set-hint set-version", `Atlas ${VERSION}${appVersion() ? ` · приложение Android ${appVersion()}` : ""} · обновлено ${updated()}`));
     body.push(h("h3", "set-title", "Размер кнопок и текста"), sizeSection());
+    body.push(h("h3", "set-title", "Ночной режим"), nightSection());
     body.push(h("h3", "set-title", "Подписи"), labelsSection(ctx));
     body.push(h("h3", "set-title", "Голос"), voiceSection(ctx, render));
 
@@ -321,6 +323,30 @@ function sizeSection() {
   addEventListener("atlas-ui-scale", again);
   paint();
   box.append(row, hint, why);
+  return box;
+}
+
+// ночной режим: «Авто» — по закату и восходу там, куда смотрит карта (core/night.js)
+function nightSection() {
+  const box = h("div", "size-box");
+  const row = h("div", "set-row");
+  const hint = h("p", "set-hint night-hint");
+  const clock = (t) => new Date(t).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const paint = () => {
+    const mode = nightMode(), { dark, next } = nightInfo();
+    row.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+    hint.textContent = mode !== "auto" ? "Авто — тёмный от заката до восхода там, куда смотрит карта."
+      : next ? `Сейчас ${dark ? "ночь" : "день"}, ${dark ? "восход" : "закат"} в ${clock(next)}.`
+      : `Сейчас ${dark ? "полярная ночь" : "полярный день"}.`;
+  };
+  NIGHT_MODES.forEach(([mode, label]) => {
+    const b = h("button", "text-btn size-btn night-btn", label);
+    b.dataset.mode = mode;
+    b.addEventListener("click", () => { setNightMode(mode); paint(); });
+    row.append(b);
+  });
+  paint();
+  box.append(row, hint);
   return box;
 }
 

@@ -7,7 +7,24 @@
 
 .mu-player .aplayer {
   margin: 0 0 10px;
-  color: #3c4043;
+  color: var(--text);
+}
+
+/* ночью APlayer — в цветах окна (днём — как есть) */
+:root.night .mu-player .aplayer,
+:root.night .mu-player .aplayer .aplayer-list ol li {
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--line);
+}
+
+:root.night .mu-player .aplayer .aplayer-list ol li:hover,
+:root.night .mu-player .aplayer .aplayer-list ol li.aplayer-list-light {
+  background: var(--panel-hover);
+}
+
+:root.night .mu-player .aplayer .aplayer-info .aplayer-music .aplayer-title {
+  color: var(--text);
 }
 
 .mu-amp {
