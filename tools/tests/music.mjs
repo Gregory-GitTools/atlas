@@ -37,7 +37,21 @@ export default async function ({ PHONE, back, check, closeLayers, closePlayerDru
     if (!PHONE) await run(`document.querySelector('[data-panel="music"] .panel-btn[title="Добавить папку с музыкой…"]').click(); true`);
     await sleep(600);
     await run(`(() => { const i = document.querySelector('input[type=file][accept^="audio"]'), dt = new DataTransfer(); dt.items.add(testMusic()); i.files = dt.files; i.dispatchEvent(new Event("change")); return true; })()`);
-    const songsWant = PHONE ? 1 : 3;
+    // телефон: «Выбрать папку…» — в приложении сперва AtlasApp.pickFolder() (WebView папку от файлов не отличает),
+    // пути песен — из atlasPickedPaths (у файлов приложения webkitRelativePath нет); обложка — cover.jpg той же папки
+    let muDir = { asked: 1 };
+    if (PHONE) muDir = await run(`(async () => { let asked = 0; window.AtlasApp = { pickFolder: () => asked++ };
+      const i = document.querySelector('input[type=file][webkitdirectory]'); i.click = () => {};
+      const row = [...document.querySelectorAll('[data-panel="music"] .home-row')].find((r) => r.textContent.includes("Выбрать папку"));
+      if (row) row.click(); else (await import("./core/picked-path.js")).pickFolder(i); // в проверке телефона доступ к папкам бывает
+      delete window.AtlasApp;
+      const dt = new DataTransfer(), t = testMusic();
+      dt.items.add(new File([t], "01 Ансамбль - Тишина.wav", { type: "audio/wav" })); dt.items.add(new File([t], "Заметки.txt", { type: "text/plain" }));
+      dt.items.add(new File([new Uint8Array([255, 216, 255, 217])], "cover.jpg", { type: "image/jpeg" }));
+      window.atlasPickedPaths = ["Музыка/Песни/01 Ансамбль - Тишина.wav", "Музыка/Песни/Заметки.txt", "Музыка/Песни/cover.jpg"];
+      i.files = dt.files; i.dispatchEvent(new Event("change")); delete window.atlasPickedPaths;
+      return { asked }; })()`);
+    const songsWant = PHONE ? 2 : 3;
     for (let i = 0; i < 40 && !(await run(`(() => { const s = ${mu}.stats(); return s.mounted === "aplayer" && s.rows === ${songsWant}; })()`)); i++) await sleep(300);
     const mu1 = await run(`({ ...${mu}.stats(), ph: document.querySelector(".search-box input").placeholder, covers: [...document.querySelectorAll('[data-panel="music"] .aplayer-list li')].length })`);
     await shot("64-music-aplayer");
@@ -60,10 +74,10 @@ export default async function ({ PHONE, back, check, closeLayers, closePlayerDru
     await run(`localStorage.removeItem("atlas-music-player"); true`);
     await run(closePlayerDrum);
     await run(closeLayers);
-    const songsOk = PHONE ? mu1.songs.join("|") === "Группа — Третья"
+    const songsOk = PHONE ? mu1.songs.join("|") === "Группа — Третья|Ансамбль — Тишина:обложка" && muDir.asked === 1
       : mu1.songs.join("|") === "Ансамбль — Тишина:обложка|Певец — Песня:обложка|Группа — Третья";
     check("музыка: кнопки APlayer и Amplitude в барабане плееров (не в разделах); папка и файлы — песни с названиями из тегов и имён, обложки; оба плеера показывают все, «Найти песню» прячет неподходящие, крестик закрывает",
-      !muDrum && muSeen && songsOk && mu1.player === "aplayer" && mu1.ph === "Найти песню" && muRows.includes("Выбрать файлы…") && !muRows.some((r) => r.includes("Добавить папку")) && muAdd === muFolders
+      !muDrum && muSeen && songsOk && mu1.player === "aplayer" && mu1.ph === "Найти песню" && muRows.includes("Выбрать файлы…") && muRows.includes("Выбрать папку…") === !muFolders && !muRows.some((r) => r.includes("Добавить папку")) && muAdd === muFolders
       && muFind.one === 1 && muFind.all === songsWant && mu2.player === "amplitude" && mu2.buttons === 3 && mu2.title !== ""
       && (PHONE || (muX.hit && /Песни на диске останутся/.test(muX.asked) && muX.dirs === 0 && muX.rows === 1)) && !muClosed.open && muClosed.ph !== "Найти песню",
       JSON.stringify({ muDrum, muSeen, muRows, muAdd, mu1, muFind, mu2, muX, muClosed }));

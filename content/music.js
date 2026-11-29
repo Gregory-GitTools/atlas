@@ -2,7 +2,7 @@
 // плеерами»): APlayer (готовый вид со списком и обложками) и AmplitudeJS (вид свой, на кнопках и ползунке атласа).
 // Выбор плеера — кнопками в барабане четвёртой кнопки «Плееры» (Грегори 2026-11-27: «Выбор плееров сделай в новой
 // карусели»), не в панели; выбор помнится. Песни — папка с компьютера (доступ хранится в этом браузере, как
-// в «Альбоме 2») или файлы, выбранные на месте (везде, и на телефоне; до перезапуска). Название, исполнитель и
+// в «Альбоме 2») или папка и файлы, выбранные на месте (везде, и на телефоне; до перезапуска). Название, исполнитель и
 // обложка — из тегов ID3 mp3, иначе «Исполнитель - Название» из имени файла и cover/folder.jpg рядом с песней.
 // Панель закрыли — музыка играет дальше, кнопка остаётся отмеченной; её крестик — пауза и закрыть.
 // Строка поиска — режимом раздела: «Найти песню» прячет в списке неподходящие. Песни никуда не отправляются;
@@ -11,6 +11,7 @@ import { register, isMobile } from "../core/modules.js";
 import { createPanel, isOpen } from "../core/panel.js";
 import { FOLDER_ADD_D } from "../core/icons.js";
 import { id3, fromName } from "../core/id3.js";
+import { pickedPaths, pickFolder } from "../core/picked-path.js";
 import { emit } from "../core/events.js";
 import { setSearchMode, searchMode } from "../core/search.js";
 import { cacheGet, cacheSet } from "../core/storage.js";
@@ -170,15 +171,28 @@ async function setSongs(all, token) {
   paintNote();
   mount();
 }
-const input = Object.assign(document.createElement("input"), { type: "file", multiple: true, accept: "audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac", hidden: true });
-input.addEventListener("change", () => {
-  const files = [...input.files].filter((f) => AUDIO_RE.test(f.name) || f.type.startsWith("audio/"));
-  input.value = "";
-  if (!files.length) return;
-  picked = [...picked, ...files.map((file) => ({ file, name: file.name, dirCover: "", dir: null }))];
-  readAll();
-});
-document.body.append(input);
+// выбор на месте: песни по одной или папка целиком (телефон — там нет доступа к папке насовсем); папка — песни
+// по путям, обложка — cover/folder.jpg той же папки
+const fileInput = (folder) => {
+  const i = Object.assign(document.createElement("input"), { type: "file", multiple: true, hidden: true, accept: folder ? "" : "audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac" });
+  if (folder) i.webkitdirectory = true;
+  i.addEventListener("change", () => {
+    const all = [...i.files], paths = pickedPaths(all);
+    i.value = "";
+    const dirOf = (n) => paths[n].slice(0, Math.max(0, paths[n].lastIndexOf("/")));
+    const covers = new Map();
+    all.forEach((f, n) => { if (COVER_RE.test(f.name) && !covers.has(dirOf(n))) covers.set(dirOf(n), URL.createObjectURL(f)); });
+    const songs = all.map((file, n) => ({ file, name: file.name, path: paths[n], dirCover: covers.get(dirOf(n)) || "", dir: null }))
+      .filter((s) => AUDIO_RE.test(s.name) || s.file.type.startsWith("audio/"))
+      .sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+    if (!songs.length) return;
+    picked = [...picked, ...songs];
+    readAll();
+  });
+  document.body.append(i);
+  return i;
+};
+const input = fileInput(false), dirInput = fileInput(true);
 
 // ---------- панель ----------
 function row(icon, title, hint, fn) {
@@ -206,6 +220,7 @@ function render() {
     line.append(d.row, x);
     list.append(line);
   }
+  if (!canFolders()) list.append(row(FOLDER_ICON, "Выбрать папку…", "Папка с песнями (и с подпапками) с этого устройства — до перезапуска", () => pickFolder(dirInput)));
   list.append(row(FILE_ICON, picked.length ? `Выбрать файлы… (выбрано ${picked.length})` : "Выбрать файлы…", "Песни с этого устройства — до перезапуска", () => input.click()));
   paintNote();
   panel.body.replaceChildren(list, note, host);

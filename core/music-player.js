@@ -8,6 +8,7 @@
 // Песни никуда не отправляются. Кнопка справа светится, пока играет (канал atlas-player)
 import { cacheGet, cacheSet } from "./storage.js";
 import { id3, fromName } from "./id3.js";
+import { pickedPaths, pickFolder } from "./picked-path.js";
 import "./app-media.js"; // приложение Android: играет и в фоне
 
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${d}"/></svg>`;
@@ -148,7 +149,8 @@ const fileInput = (folder) => {
   const i = Object.assign(document.createElement("input"), { type: "file", multiple: true, hidden: true, accept: folder ? "" : "audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac" });
   if (folder) i.webkitdirectory = true;
   i.addEventListener("change", () => {
-    picked = [...picked, ...[...i.files].map((file) => ({ file, path: file.webkitRelativePath || file.name }))];
+    const files = [...i.files], paths = pickedPaths(files);
+    picked = [...picked, ...files.map((file, n) => ({ file, path: paths[n] }))];
     i.value = "";
     readAll();
   });
@@ -213,7 +215,7 @@ function head() {
   const box = document.querySelector(".head");
   box.querySelectorAll(".btn").forEach((b) => b.remove());
   if (canFolders) box.append(button(FOLDER_ADD, "Добавить папку с музыкой…", addFolder));
-  else box.append(button(FOLDER_ADD, "Выбрать папку с музыкой…", () => pickDir.click()));
+  else box.append(button(FOLDER_ADD, "Выбрать папку с музыкой…", () => pickFolder(pickDir)));
   box.append(button(FILES, "Выбрать песни…", () => pickSongs.click()));
   const yt = Object.assign(h("a", "btn"), { href: YTM, target: "_blank", rel: "noopener", title: "YouTube Music", innerHTML: OPEN_OUT });
   box.append(yt);

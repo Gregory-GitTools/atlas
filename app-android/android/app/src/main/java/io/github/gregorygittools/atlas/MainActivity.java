@@ -235,6 +235,7 @@ public class MainActivity extends BridgeActivity {
         }
         // музыкальное приложение телефона (Грегори 2026-11-27: «плеер… от телефона») — какое выбрано у системы;
         // false — такого нет
+        @JavascriptInterface public void pickFolder() { folderAsked = android.os.SystemClock.uptimeMillis(); }
         @JavascriptInterface public boolean openMusic() {
             try { startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; }
             catch (Exception e) { return false; }
@@ -314,8 +315,64 @@ public class MainActivity extends BridgeActivity {
                 msg.sendToTarget();
                 return true;
             }
+            @Override public boolean onShowFileChooser(WebView v, android.webkit.ValueCallback<Uri[]> cb, FileChooserParams p) {
+                boolean folder = android.os.SystemClock.uptimeMillis() - folderAsked < 3000;
+                folderAsked = 0;
+                if (!folder) return super.onShowFileChooser(v, cb, p);
+                if (folderCb != null) folderCb.onReceiveValue(null);
+                folderCb = cb;
+                folderPick.launch(null);
+                return true;
+            }
         });
         getOnBackPressedDispatcher().addCallback(this, popupBack);
+    }
+
+    // ── выбор папки (Грегори 2026-11-29: «APlayer ориентирован на выбор файлов а не папок. Это не годится»): в WebView
+    // <input webkitdirectory> открывал выбор файлов — папку не выбрать ни в «Музыке», ни в «Плеере Atlas». Здесь —
+    // выбор папки Android, её песни и картинки со всеми подпапками уходят сайту файлами, а пути внутри папки
+    // («Папка/Альбом/01.mp3», у файлов WebView их нет) — заранее в window.atlasPickedPaths, в том же порядке.
+    // webkitdirectory WebView не передаёт (режим тот же, что у нескольких файлов) — сайт перед щелчком зовёт
+    // AtlasApp.pickFolder() (core/picked-path.js)
+    private volatile long folderAsked = 0;
+    private android.webkit.ValueCallback<Uri[]> folderCb;
+    private final androidx.activity.result.ActivityResultLauncher<Uri> folderPick = registerForActivityResult(
+        new androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(), (tree) -> {
+            android.webkit.ValueCallback<Uri[]> cb = folderCb;
+            folderCb = null;
+            if (cb == null) return;
+            if (tree == null) { cb.onReceiveValue(null); return; }
+            new Thread(() -> {
+                java.util.List<Uri> files = new java.util.ArrayList<>();
+                java.util.List<String> paths = new java.util.ArrayList<>();
+                String root = android.provider.DocumentsContract.getTreeDocumentId(tree);
+                String name = root.contains(":") ? root.substring(root.lastIndexOf(':') + 1) : root;
+                name = name.contains("/") ? name.substring(name.lastIndexOf('/') + 1) : name;
+                folderWalk(tree, root, name.isEmpty() ? "Папка" : name, files, paths, 0);
+                org.json.JSONArray json = new org.json.JSONArray(paths);
+                runOnUiThread(() -> getBridge().getWebView().evaluateJavascript("window.atlasPickedPaths=" + json,
+                    (r) -> cb.onReceiveValue(files.toArray(new Uri[0]))));
+            }).start();
+        });
+
+    private void folderWalk(Uri tree, String id, String path, java.util.List<Uri> files, java.util.List<String> paths, int depth) {
+        if (depth > 8 || files.size() >= 5000) return;
+        Uri kids = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, id);
+        String[] cols = { android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID, android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE };
+        java.util.List<String[]> dirs = new java.util.ArrayList<>();
+        try (android.database.Cursor c = getContentResolver().query(kids, cols, null, null, null)) {
+            while (c != null && c.moveToNext()) {
+                String kid = c.getString(0), n = c.getString(1), mime = c.getString(2);
+                if (n == null || n.startsWith(".") || n.startsWith("_")) continue;
+                if (android.provider.DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) dirs.add(new String[] { kid, n });
+                else if (n.matches("(?i).+\\.(mp3|m4a|aac|ogg|opus|wav|flac|jpe?g|png|webp)$")) {
+                    files.add(android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, kid));
+                    paths.add(path + "/" + n);
+                }
+            }
+        } catch (Exception ignored) { }
+        for (String[] d : dirs) folderWalk(tree, d[0], path + "/" + d[1], files, paths, depth + 1);
     }
 
     private boolean ours(Uri u) {
