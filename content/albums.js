@@ -24,13 +24,15 @@ import { emit, on } from "../core/events.js";
 import { parseFile } from "./track-file.js";
 import { readMeta, exifr } from "./albums-meta.js";
 import { parseStory, decode } from "./albums-story.js";
+import { thumbOf, fullOf, fileOf, forgetFull, onThumb } from "./albums-thumbs.js";
+import { STASH, mb, findDups, keepOf as keepIn, stash } from "./albums-dups.js";
 import { FAV_ROOT, favTrip, markTrip } from "./albums-fav.js";
 import { setSearchMode, searchMode } from "../core/search.js";
 import { cacheGet, cacheSet, cacheDelete } from "../core/storage.js";
 import { track, claimLayers } from "../core/popups.js";
 import { setStripItems, selectStripItem, openGalleryWith, touchUI } from "../core/photo-strip.js";
 import { PLAYER } from "../core/player.js";
-import { HEIC_RE, heicBitmap, heicViewable } from "../core/heic.js";
+import { HEIC_RE } from "../core/heic.js";
 
 const svg = (d, size = 24) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path d="${d}"/></svg>`;
 const STACK_D = "M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2zm-11-4 2.03 2.71L16 11l4 5H8l3-4zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6H2z";
@@ -55,7 +57,6 @@ const TRACK_D = "M6 3a3 3 0 0 0-1 5.83V12a4 4 0 0 0 4 4h6a2 2 0 0 1 2 2v.17A3 3 
 const TRACK_COLOR = "#3949ab"; // --tone-track
 const PROBE = 25; // сколько снимков альбома пробовать в поисках координат на первом проходе
 const DOT_ZOOM = 10, THUMB_ZOOM = 14, VIEW_ZOOM = 12; // точки снимков, миниатюры, миниатюры для ленты
-const THUMB = 240, MAP_THUMB = 88; // миниатюра ленты и сетки; на карте — 44 px в белой рамке
 const NO_COUNTRY = "Без страны";
 
 // название напоказ — без даты-префикса, скобок и пометки «-Albom» (сама папка не меняется;
@@ -433,91 +434,11 @@ const countries = () => {
 };
 const isoOf = (name) => [...albums.values()].find((a) => a.country?.name === name)?.country.iso || "";
 
-// ---------- миниатюры: по две за раз, только нужные ----------
-const queue = [];
-let working = 0;
-const fileOf = async (p) => (p.handle ? p.handle.getFile() : (await fetch(p.url)).blob());
-// first — клетка на экране: вперёд очереди (иначе в большой папке она ждёт, пока сделаются миниатюры для карты)
-function thumbOf(p, first = false) {
-  if (p.thumbing) {
-    const i = first ? queue.findIndex((q) => q[0] === p) : -1;
-    if (i > 0) queue.unshift(...queue.splice(i, 1));
-    return p.thumbing;
-  }
-  p.thumbing = new Promise((resolve) => { if (first) queue.unshift([p, resolve]); else queue.push([p, resolve]); pump(); });
-  return p.thumbing;
-}
-function pump() {
-  while (working < 2 && queue.length) {
-    const [p, resolve] = queue.shift();
-    working++;
-    makeThumb(p).catch(() => {}).finally(() => { working--; resolve(p.thumb); pump(); });
-  }
-}
-// кадр ролика — своей миниатюры у него нет: грузим в <video> и рисуем кадр чуть от начала (первый
-// бывает чёрным); кодек, который браузер молча не умеет (HEVC без поддержки видеокарты), — не ждём
-// дольше 8 секунд (опыт travel-earth: иначе такой ролик забивал очередь миниатюр)
-async function frameOf(blob) {
-  const url = URL.createObjectURL(blob);
-  try {
-    const v = Object.assign(document.createElement("video"), { muted: true, preload: "auto", src: url });
-    await new Promise((resolve, reject) => {
-      v.onloadeddata = resolve;
-      v.onerror = () => reject(new Error("ролик не читается"));
-      setTimeout(() => reject(new Error("ролик не загрузился")), 8000);
-    });
-    if (!v.videoWidth) throw new Error("картинку ролика браузер не умеет"); // HEVC: звук есть, картинки нет
-    await new Promise((resolve) => { v.onseeked = resolve; v.currentTime = Math.min(0.3, (v.duration || 1) / 10); setTimeout(resolve, 500); });
-    return await createImageBitmap(v, { resizeWidth: 480, resizeHeight: Math.round((480 * v.videoHeight) / v.videoWidth), resizeQuality: "medium" });
-  } finally { URL.revokeObjectURL(url); }
-}
-// HEIC в Chrome раскрывает декодер — около секунды на снимок: готовая миниатюра 480 px помнится на устройстве
-// (`thumb/<ключ снимка>`, файл поменялся — ключ другой), второй раз альбом открывается сразу
-async function heicThumb(p) {
-  const file = await fileOf(p);
-  const key = `thumb/${p.handle ? `local/${p.path}|${file.size}|${file.lastModified}` : p.key}`;
-  const hit = await cacheGet(key).catch(() => null);
-  if (hit instanceof Blob) return createImageBitmap(hit);
-  const bmp = await heicBitmap(file, { resizeWidth: 480, resizeQuality: "medium" });
-  const c = Object.assign(document.createElement("canvas"), { width: bmp.width, height: bmp.height });
-  c.getContext("2d").drawImage(bmp, 0, 0);
-  c.toBlob((b) => b && cacheSet(key, b).catch(() => {}), "image/jpeg", 0.85);
-  return bmp;
-}
-async function makeThumb(p) {
-  // поворот из EXIF браузер учитывает сам (imageOrientation по умолчанию — from-image)
-  const bmp = p.thumbUrl ? await createImageBitmap(await fetch(p.thumbUrl).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(r.status)))))
-    : p.video ? await frameOf(p.proxy ? await p.proxy.getFile() : await fileOf(p)).catch((err) => { p.noFrame = true; throw err; })
-    : HEIC_RE.test(p.name) ? await heicThumb(p)
-    : await createImageBitmap(await fileOf(p), { resizeWidth: 480, resizeQuality: "medium" });
-  const side = Math.min(bmp.width, bmp.height), sx = (bmp.width - side) / 2, sy = (bmp.height - side) / 2;
-  const c = Object.assign(document.createElement("canvas"), { width: THUMB, height: THUMB });
-  c.getContext("2d").drawImage(bmp, sx, sy, side, side, 0, 0, THUMB, THUMB);
-  p.thumb = URL.createObjectURL(await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85)));
-  // на карте — квадрат в тонкой белой скруглённой рамке, как у снимков Commons
-  const m = Object.assign(document.createElement("canvas"), { width: MAP_THUMB, height: MAP_THUMB }).getContext("2d");
-  const border = 3;
-  m.beginPath(); m.roundRect(0, 0, MAP_THUMB, MAP_THUMB, 12); m.fillStyle = "#fff"; m.fill();
-  m.beginPath(); m.roundRect(border, border, MAP_THUMB - 2 * border, MAP_THUMB - 2 * border, 12 - border); m.clip();
-  m.drawImage(bmp, sx, sy, side, side, border, border, MAP_THUMB - 2 * border, MAP_THUMB - 2 * border);
-  p.img = `my-${p.id.replace("/", "-")}`;
-  p.imgData = m.getImageData(0, 0, MAP_THUMB, MAP_THUMB);
+// ---------- миниатюры — content/albums-thumbs.js; готовая — на карту ----------
+onThumb((p) => {
   if (shown && !ctx.map.hasImage(p.img)) try { ctx.map.addImage(p.img, p.imgData, { pixelRatio: 2 }); } catch { /* стиль меняется */ }
   refresh();
-}
-// крупный снимок своего файла — адрес держится для 8 последних
-// (у живого фото — и его ролик: kind "live")
-const fulls = [];
-async function fullOf(f, id) {
-  if (f.url) return HEIC_RE.test(f.name) && !f.phone ? fullOf({ ...f, url: "", handle: { getFile: () => fileOf(f) } }, id) : f.url;
-  const hit = fulls.find((x) => x.id === id);
-  if (hit) return hit.url;
-  const file = await f.handle.getFile();
-  const url = URL.createObjectURL(HEIC_RE.test(f.name) ? await heicViewable(file) : file);
-  fulls.push({ id, url });
-  if (fulls.length > 8) URL.revokeObjectURL(fulls.shift().url);
-  return url;
-}
+});
 // музыка слайд-шоу — папка «Music» в корне своей папки снимков (как в Albom); нет — показ без звука
 const MUSIC_EXT = /\.(mp3|m4a|aac|ogg|wav|flac)$/i;
 let musicList = null, musicUrl = "";
@@ -699,8 +620,7 @@ const editInfo = (p) => (p.root && !p.video && EDITABLE.test(p.name) && !isMobil
 window.atlasGallerySaved = (id) => {
   const p = photos.get(id);
   if (!p) return;
-  const i = fulls.findIndex((x) => x.id === id);
-  if (i >= 0) URL.revokeObjectURL(fulls.splice(i, 1)[0].url);
+  forgetFull(id);
   if (p.thumb) URL.revokeObjectURL(p.thumb);
   p.thumb = ""; p.thumbing = null; p.noFrame = false;
   // дату и место могли поправить (сведения о снимке) — EXIF заново
@@ -1115,94 +1035,28 @@ function openAlbumById(id, fit = true) {
 // «— копия», «(1)» — в архиве Грегори такие копии Проводника есть); щелчок по другой клетке —
 // оставить её. Лишняя копия не удаляется — переносится в папку «[Повторы]» в корне своей папки тем же
 // путём (обход её пропускает); вернуть — перенести файл обратно. У живого фото — вместе с роликом
-const STASH = "[Повторы]";
 // кнопка — снимок с лупой (Грегори 2026-11-08: два листка — «копировать», он у пути к папке)
 const FIND_DUPS = svg("M18 13v7H4V6h5.02c.05-.71.22-1.38.48-2H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-5l-2-2zm-1.5 5h-11l2.75-3.53 1.96 2.36 2.75-3.54zm2.8-9.11c.44-.7.7-1.51.7-2.39C20 4.01 17.99 2 15.5 2S11 4.01 11 6.5s2.01 4.5 4.49 4.5c.88 0 1.7-.26 2.39-.7L21 13.42 22.42 12 19.3 8.89zM15.5 9C14.12 9 13 7.88 13 6.5S14.12 4 15.5 4 18 5.12 18 6.5 16.88 9 15.5 9z", 18);
 const COPY = svg("M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z", 18);
 let dupView = false, dups = null, dupRun = 0;
 const dupBtn = panel.addButton(FIND_DUPS, "Найти дубликаты снимков", () => openDups());
 dupBtn.hidden = true;
-const mb = (n) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} КБ`
-  : n < 1073741824 ? `${(n / 1048576).toLocaleString("ru", { maximumFractionDigits: n < 10485760 ? 1 : 0 })} МБ` : `${(n / 1073741824).toLocaleString("ru", { maximumFractionDigits: 1 })} ГБ`);
-const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
-
-async function digest(file) {
-  const CHUNK = 4 << 20;
-  const parts = file.size <= 8 * CHUNK ? [file] : [0, (file.size - CHUNK) / 2, file.size - CHUNK].map((o) => file.slice(Math.floor(o), Math.floor(o) + CHUNK));
-  const hash = await crypto.subtle.digest("SHA-256", await new Blob(parts).arrayBuffer());
-  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-// отпечаток картинки: 9×8 серых точек, бит — светлее ли точка соседа справа
-async function dhash(p) {
-  const file = await p.handle.getFile(), size = { resizeWidth: 9, resizeHeight: 8, resizeQuality: "high" };
-  const bmp = HEIC_RE.test(p.name) ? await heicBitmap(file, size) : await createImageBitmap(file, size);
-  const c = new OffscreenCanvas(9, 8).getContext("2d");
-  c.drawImage(bmp, 0, 0);
-  const d = c.getImageData(0, 0, 9, 8).data, gray = (i) => d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
-  const bits = [];
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) bits.push(gray(y * 9 + x) > gray(y * 9 + x + 1));
-  return bits;
-}
-const differ = (a, b) => a.reduce((n, bit, i) => n + (bit !== b[i]), 0);
-
-async function findDups() {
+const keepOf = (g) => keepIn(g, dups.keep);
+async function searchDups() {
   const run = ++dupRun, token = scan;
   const r = root();
   const list = [...photos.values()].filter((p) => p.handle && under(r)(p.album) && p.album.title !== "Избранное");
   dups = { busy: true, scan, root: r, step: "", done: 0, total: 0, same: [], like: [], keep: new Map(), moving: 0 };
-  const step = (text, total) => { Object.assign(dups, { step: text, done: 0, total }); renderDups(); };
-  const tick = () => { if (++dups.done % 25 === 0) renderDups(); };
-  const stale = () => run !== dupRun || token !== scan;
-  step("Сравниваю размеры", list.length);
-  const bySize = new Map();
-  for (const p of list) {
-    try { p.size = (await p.handle.getFile()).size; push(bySize, p.size, p); } catch { /* файла уже нет */ }
-    if (stale()) return;
-    tick();
-  }
-  const cands = [...bySize.values()].filter((g) => g.length > 1);
-  step("Сверяю содержимое", cands.flat().length);
-  for (const g of cands) {
-    const byHash = new Map();
-    for (const p of g) {
-      try { push(byHash, await digest(await p.handle.getFile()), p); } catch { /* не прочитался */ }
-      if (stale()) return;
-      tick();
-    }
-    for (const x of byHash.values()) if (x.length > 1) dups.same.push(x);
-  }
-  // похожие: из одинаковых файлов — по одному, снимки одной секунды съёмки
-  const twins = new Set(dups.same.flatMap((g) => g.slice(1)));
-  const pics = list.filter((p) => !p.video && !twins.has(p));
-  step("Ищу похожие снимки", pics.length);
-  const byDate = new Map();
-  for (const p of pics) {
-    const r = await exifOf(p);
-    if (r.date) push(byDate, r.date, p);
-    if (stale()) return;
-    tick();
-  }
-  for (const g of byDate.values()) {
-    if (g.length < 2) continue;
-    const prints = await Promise.all(g.map((p) => dhash(p).catch(() => null)));
-    if (stale()) return;
-    // близкие попарно — в одну группу
-    const root = g.map((_, i) => i), find = (i) => (root[i] === i ? i : (root[i] = find(root[i])));
-    for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++)
-      if (prints[i] && prints[j] && differ(prints[i], prints[j]) <= 8) root[find(i)] = find(j);
-    const by = new Map();
-    g.forEach((p, i) => push(by, find(i), p));
-    for (const x of by.values()) if (x.length > 1) dups.like.push(x);
-  }
-  // группы из одних и тех же папок — рядом
-  const where = (g) => [...new Set(g.map((p) => p.album.id))].sort().join("|");
-  for (const k of ["same", "like"]) dups[k].sort((x, y) => where(x).localeCompare(where(y)));
+  const ok = await findDups(list, dups, {
+    step: (text, total) => { Object.assign(dups, { step: text, done: 0, total }); renderDups(); },
+    tick: () => { if (++dups.done % 25 === 0) renderDups(); },
+    stale: () => run !== dupRun || token !== scan,
+    exifOf,
+  });
+  if (!ok) return;
   dups.busy = false;
   renderDups();
 }
-
-const keepOf = (g) => dups.keep.get(g) || [...g].sort((x, y) => (y.size || 0) - (x.size || 0) || y.album.photos.length - x.album.photos.length
-  || x.name.length - y.name.length)[0]; // «IMG_1.jpg» раньше «IMG_1 — копия.jpg»
 // где лежит: поездка, альбом; искали во всех папках — и своя папка
 function placeOf(a) {
   const parts = [a.title];
@@ -1215,7 +1069,7 @@ function openDups() {
   dupView = true;
   openAlbum = null;
   openGroup = null;
-  if (!dups || dups.root !== root() || (!dups.busy && dups.scan !== scan)) findDups(); else renderDups();
+  if (!dups || dups.root !== root() || (!dups.busy && dups.scan !== scan)) searchDups(); else renderDups();
   panel.body.scrollTop = 0;
 }
 
@@ -1383,21 +1237,6 @@ async function stashAll(list, question) {
   renderDups();
 }
 
-const dirAt = async (root, names, create = false) => { let d = root; for (const n of names) d = await d.getDirectoryHandle(n, { create }); return d; };
-async function stash(p) {
-  const folder = p.path.split("/").slice(1, -1); // путь внутри своей папки — без её имени и имени файла
-  const from = await dirAt(p.root, folder), to = await dirAt(p.root, [STASH, ...folder], true);
-  for (const f of [p, p.live].filter(Boolean)) {
-    // такой файл в «[Повторы]» уже есть — рядом с номером
-    let name = f.name;
-    for (let i = 2; await to.getFileHandle(name).then(() => true, () => false); i++) name = f.name.replace(/(\.[^.]+)?$/, ` (${i})$1`);
-    if (f.handle.move) try { await f.handle.move(to, name); continue; } catch { /* перенос не поддержан — копия и удаление */ }
-    const w = await (await to.getFileHandle(name, { create: true })).createWritable();
-    await w.write(await f.handle.getFile());
-    await w.close();
-    await from.removeEntry(f.name);
-  }
-}
 // убранный снимок — из альбома и из найденного
 function forget(p) {
   photos.delete(p.id);
