@@ -180,8 +180,8 @@ try {
   const far = await run(`(async () => { const m = atlas.map, at = async (zoom) => { m.jumpTo({ zoom, pitch: 75 }); await new Promise((r) => setTimeout(r, 50)); return Math.round(m.getPitch()); };
     const r = { near: await at(13), mid: await at(7.5), far: await at(5) }; await new Promise((r) => setTimeout(r, 100)); r.label = document.querySelector(".compass-mode").textContent; m.jumpTo({ pitch: 0 }); return r; })()`);
   check("наклон: вблизи 75°, при отдалении меньше, на 100 км — 2D", far.near === 75 && far.mid > 0 && far.mid < 75 && far.far === 0 && far.label === "2D", JSON.stringify(far));
-  // навигация (подставные координаты): включаю у Таллина — сразу 3D, я внизу, масштаб прежний (Грегори
-  // 2026-11-10); карта по ходу движения (на восток, потом на север), метка — стрелка; сдвинул карту — сама не
+  // навигация (подставные координаты): включаю у Таллина — сразу 3D, я внизу (Грегори 2026-11-10), один раз
+  // шкала 50 м, как при начале записи трека (2026-12-01), дальше масштаб прежний; карта по ходу движения (на восток, потом на север), метка — стрелка; сдвинул карту — сама не
   // возвращается, кнопка «Навигация» — ко мне; выровнял рукой — 2D, кнопкой — я в центре;
   // С — я в центре, север вверху; «Куда идти» — точка из окна, расстояние, сторона, путь пешком
   await send("Browser.grantPermissions", { permissions: ["geolocation"], origin: url.replace(/\/$/, "") });
@@ -194,8 +194,10 @@ try {
   await run(`window.confirm = () => true; document.querySelector(".geo-btn").click(); true`);
   await sleep(2500);
   const n2 = await nav();
-  check("навигация: при начале — 3D, я внизу, масштаб не тронут, кнопка «Навигация»",
-    n2.follow && n2.mode === "3d" && n2.zoom === 14.3 && n2.pitch >= 55 && Math.abs(n2.me.x) <= 3 && Math.abs(n2.me.y - VH / 4) <= 8 && /^Навигация/.test(n2.title), JSON.stringify(n2));
+  const z50 = Math.round(Math.log2((100 * 40075016.686 * Math.cos((59.437 * Math.PI) / 180)) / (512 * 50)) * 10) / 10;
+  check("навигация: при начале — 3D, я внизу, шкала 50 м, кнопка «Навигация»",
+    n2.follow && n2.mode === "3d" && Math.abs(n2.zoom - z50) <= 0.1 && n2.pitch >= 55 && Math.abs(n2.me.x) <= 3 && Math.abs(n2.me.y - VH / 4) <= 8 && /^Навигация/.test(n2.title), JSON.stringify(n2));
+  await run(`atlas.map.jumpTo({ zoom: 14.3 }); true`); // дальше — масштаб прежний
   await goTo(59.437, 24.7455);
   await sleep(2500);
   const navE = await nav();

@@ -46,4 +46,14 @@ gradlew assembleRelease bundleRelease
 Файлы (GPX, KML, настройки) приложение сохраняет в «Загрузки» телефона.
 
 Перед выпуском новой сборки в Google Play поднимите `versionCode` в `android/app/build.gradle`.
+
+**Выпуск на GitHub.** Каждую новую сборку выкладываем релизом: на него ведёт ссылка «последняя версия»
+`https://github.com/Gregory-GitTools/atlas/releases/latest/download/Atlas.apk` (кнопка «⬇ APK» на сайте padel).
+Файл в релизе должен называться ровно `Atlas.apk`:
+
+```
+cp android/app/build/outputs/apk/release/app-release.apk Atlas.apk
+gh release create v1.18 Atlas.apk --title "Atlas 1.18 для Android" --notes "1.18: что нового"
+rm Atlas.apk
+```
 Иконки и заставка делаются из `icon.png` (логотип Travel Earth): `python make_icons.py`.

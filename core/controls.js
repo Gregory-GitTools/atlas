@@ -92,6 +92,7 @@ function addPlaceCaption(map, maplibregl) {
 // Координаты не уходят никуда: геолокация браузера работает на устройстве; где я — событие «me»
 // (линия «Куда идти» в route.js)
 const GEO_ZOOM = 16;
+const START_M = 50; // шкала (м на 100 px) при включении навигации и начале записи трека
 const FAR_ZOOM = 10; // дальше — при включении перелёт ко мне
 const NAV_MIN_STEP = 8; // м — сдвиг, по которому видно направление
 const NAV_TURN = 4; // ° — поворот меньше не трогает карту (GPS дрожит)
@@ -175,12 +176,15 @@ export function addGeolocate(map, maplibregl, status) {
     // масштаб меняют рукой — замер GPS не перебивает (Грегори 2026-11-22: при записи трека не приближалось до 50 м:
     // easeTo каждую секунду возвращал прежний масштаб); отпустили — moveend снова центрирует
     if (!position || compassTurning || hold || tilting || handZoom) return;
-    // запись трека началась — перелёт ко мне со шкалой wantM, как к найденному месту (Грегори 2026-11-22: «после
-    // начала записи приближения 50 м не даёт… по аналогии с найденным местом»)
+    // навигация включилась или запись трека началась — один раз перелёт ко мне со шкалой wantM, как к найденному
+    // месту (Грегори 2026-11-22: «после начала записи приближения 50 м не даёт… по аналогии с найденным местом»;
+    // 2026-12-01: «зуммирование при включении геолокации как при включении трекера… до 50 м разовое, только при
+    // старте»); навигация только что включилась — ещё и 3D, я внизу, как было
     if (wantM) {
       const zoom = zoomFor(wantM, position[1]);
+      const tilt = first ? { pitch: TILT } : {}; // на 50 м наклон можно всегда
       wantM = null; enter = false; first = false;
-      map.flyTo({ center: position, zoom, offset: [0, low() ? Math.round(innerHeight * NAV_LOW) : 0], duration: 1500 }, { navFollow: true });
+      map.flyTo({ center: position, zoom, ...tilt, offset: [0, low() || tilt.pitch ? Math.round(innerHeight * NAV_LOW) : 0], duration: 1500 }, { navFollow: true });
       tilting = true;
       map.once("moveend", () => { tilting = false; });
       return;
@@ -319,7 +323,7 @@ export function addGeolocate(map, maplibregl, status) {
     if (nat()) { try { nat().stop(); } catch { /* */ } window.atlasNativeFix = null; }
     if (said) { said = false; status(""); }
     rough = null; lastPrecise = 0;
-    enter = false; posEntered = false;
+    enter = false; posEntered = false; wantM = null;
     watch = null; follow = false; position = shownPos = null; heading = moveHeading = null; anchor = null; lastFix = 0;
     cancelAnimationFrame(anim);
     clearTimeout(back); back = null;
@@ -336,7 +340,7 @@ export function addGeolocate(map, maplibregl, status) {
   // навигация включает и выключает «я на карте»; выключить при пути — с вопросом: уберётся и путь (Грегори
   // 2026-11-21: «есть риск потери маршрута»; пути нет — без вопроса)
   btn.addEventListener("click", () => {
-    if (watch === null) start();
+    if (watch === null) { wantM = START_M; start(); }
     else if (!follow) { clearTimeout(back); back = null; follow = true; update(); center(); }
     else if (!current("route")?.target || confirm("Выключить навигацию? Путь уберётся с карты (он останется в списке «Куда»).")) stop();
   });
@@ -398,7 +402,7 @@ export function addGeolocate(map, maplibregl, status) {
   // включить или выключить из раздела «Навигация»
   // zoomM — ещё и ко мне со шкалой zoomM м (запись трека)
   on("nav-switch", ({ on: want, zoomM }) => {
-    if (want && zoomM) wantM = zoomM;
+    if (want) wantM = zoomM || (watch === null ? START_M : null);
     if (want && watch === null) start();
     else if (!want && watch !== null) stop();
     else if (want && zoomM) { clearTimeout(back); back = null; follow = true; update(); center(); }
