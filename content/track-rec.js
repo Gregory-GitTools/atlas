@@ -81,7 +81,7 @@ function recGo(kind) {
   settings.set("tracks.rec.place", null);
   // запись включает навигацию (Грегори 2026-11-21: «запись трека без навигации — исправить») и выключает её в
   // конце в любом случае (Грегори 2026-11-22: «Выключаем навигацию в любом случае. Движение остановлено»)
-  emit("nav-switch", { on: true, zoomM: 50 });
+  emit("nav-switch", { on: true, zoomM: 100 });
   recPts = [];
   setTimeout(recPoll, 300);
 }
@@ -231,7 +231,7 @@ function recDraw() {
   const data = fc(recPts.length ? [{ type: "Feature", geometry: { type: "MultiLineString", coordinates: recSegs(recPts).map((s) => s.map((p) => [p[0], p[1]])) }, properties: {} }] : []);
   if (map.getSource("tracks-rec")) { map.getSource("tracks-rec").setData(data); return; }
   if (!recPts.length) return;
-  // isStyleLoaded() ложно, пока догружаются плитки (после перелёта к 50 м при начале записи — долго), — но слои
+  // isStyleLoaded() ложно, пока догружаются плитки (после перелёта к 100 м при начале записи — долго), — но слои
   // добавлять уже можно; стиль ещё не пришёл совсем — линию поставит style.load
   try {
     map.addSource("tracks-rec", { type: "geojson", data });

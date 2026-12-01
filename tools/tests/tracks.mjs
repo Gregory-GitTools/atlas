@@ -249,22 +249,22 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
     await run(`atlas.map.jumpTo({ zoom: 12 }); true`);
     await run(`document.querySelector(".rec-btn").click(); window.__recKinds = [...document.querySelectorAll(".rec-kinds .rec-kind")].map((b) => b.textContent);
       document.querySelector(".rec-kinds [data-kind=run]").click(); window.__recNav = atlas.geo.state().on; window.__recT = Date.now(); for (let i = 0; i < 20; i++) __rec.push([24.83 + i * 0.0005, 59.47, 5, Date.now() - (40 - i) * 1000]); true`);
-    // запись началась — ко мне со шкалой 50 м, как к найденному месту (Грегори 2026-11-22: «приближение при записи
+    // запись началась — ко мне со шкалой 100 м (Грегори 2026-12-02, было 50), как к найденному месту (Грегори 2026-11-22: «приближение при записи
     // трека не происходит»)
     let z50 = {};
     for (let i = 0; i < 20; i++) {
       await sleep(300);
       z50 = await run(`(() => { const lat = atlas.geo.state().position?.[1]; return { zoom: atlas.map.getZoom(), moving: atlas.map.isMoving(),
-        want: lat == null ? null : Math.log2((100 * 40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * 50)) }; })()`);
+        want: lat == null ? null : Math.log2((100 * 40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * 100)) }; })()`);
       if (z50.want != null && !z50.moving && Math.abs(z50.zoom - z50.want) < 0.3) break;
     }
     await send("Emulation.clearGeolocationOverride");
-    check("запись трека: при начале — ко мне, шкала 50 м", z50.want != null && Math.abs(z50.zoom - z50.want) < 0.3, JSON.stringify(z50));
+    check("запись трека: при начале — ко мне, шкала 100 м", z50.want != null && Math.abs(z50.zoom - z50.want) < 0.3, JSON.stringify(z50));
     // крупные цифры: запись — над ⓘ, вплотную над названием места; длинная навигация справа на неё не налезает
     const rc1 = await run(`({ ...${ts}.recState(), row: document.querySelector('[data-panel="tracks"] .tk-rec')?.textContent, hudFit: (() => {
       const rec = document.querySelector(".hud-rec"); let nav = document.querySelector(".hud-nav"); const made = !nav;
       nav ??= document.body.appendChild(Object.assign(document.createElement("div"), { className: "hud hud-nav" }));
-      const old = nav.innerHTML; nav.innerHTML = "<b>12,4 км</b><span>1 ч 25 мин</span>";
+      const old = nav.innerHTML; nav.innerHTML = "<b>12,4 км</b><span>1 ч 25 мин</span><span>14:35 <small>прибытие</small></span>";
       const a = rec.getBoundingClientRect(), b = nav.getBoundingClientRect(), cap = document.querySelector(".place-caption")?.getBoundingClientRect(),
         i = document.querySelector(".maplibregl-ctrl-attrib-button")?.getBoundingClientRect();
       nav.innerHTML = old; if (made) nav.remove();

@@ -92,7 +92,7 @@ function addPlaceCaption(map, maplibregl) {
 // Координаты не уходят никуда: геолокация браузера работает на устройстве; где я — событие «me»
 // (линия «Куда идти» в route.js)
 const GEO_ZOOM = 16;
-const START_M = 50; // шкала (м на 100 px) при включении навигации и начале записи трека
+const START_M = 100; // шкала (м на 100 px) при включении навигации и начале записи трека (Грегори 2026-12-02: «при старте масштаб 100м», было 50)
 const FAR_ZOOM = 10; // дальше — при включении перелёт ко мне
 const NAV_MIN_STEP = 8; // м — сдвиг, по которому видно направление
 const NAV_TURN = 4; // ° — поворот меньше не трогает карту (GPS дрожит)
@@ -182,7 +182,7 @@ export function addGeolocate(map, maplibregl, status) {
     // старте»); навигация только что включилась — ещё и 3D, я внизу, как было
     if (wantM) {
       const zoom = zoomFor(wantM, position[1]);
-      const tilt = first ? { pitch: TILT } : {}; // на 50 м наклон можно всегда
+      const tilt = first ? { pitch: TILT } : {}; // на 100 м наклон можно всегда
       wantM = null; enter = false; first = false;
       map.flyTo({ center: position, zoom, ...tilt, offset: [0, low() || tilt.pitch ? Math.round(innerHeight * NAV_LOW) : 0], duration: 1500 }, { navFollow: true });
       tilting = true;

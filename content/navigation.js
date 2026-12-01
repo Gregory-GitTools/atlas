@@ -297,13 +297,16 @@ function openPanel(c) {
 // кнопка в барабане светится, пока включена навигация или открыт её раздел
 const lit = () => navOn || searchMode() === MODE;
 let litWas = false;
-// внизу справа крупно, без подложки — сколько осталось и за сколько (Грегори 2026-11-24: «в обоих режимах
-// иметь в нижней части окна большие прозрачные цифры… при навигации правее, при записи левее»)
+// внизу справа крупно, без подложки — сколько осталось, за сколько и во сколько буду (Грегори 2026-11-24: «в обоих
+// режимах иметь в нижней части окна большие прозрачные цифры… при навигации правее, при записи левее»; прибытие —
+// ROADMAP, значение первым, как «45 км/ч макс»)
 let hud = null;
 function showHud() {
   hud ??= document.body.appendChild(h("div", "hud hud-nav"));
   const r = navOn && state.rest;
-  hud.replaceChildren(...(r ? [h("b", "", r.text), ...(r.time ? [h("span", "", r.time)] : [])] : []));
+  // «прибытие» мельче цифр — на узком экране колонка не налезает на цифры записи
+  const arrive = () => { const s = h("span", "", `${r.arrive} `); s.append(h("small", "", "прибытие")); return s; };
+  hud.replaceChildren(...(r ? [h("b", "", r.text), ...(r.time ? [h("span", "", r.time), arrive()] : [])] : []));
 }
 on("route", (s) => { state = s; render(false); document.querySelector(".search-results .route-view-foot")?.refresh?.(); showHud(); });
 // навигацию включили (кнопкой слева внизу, в барабане или сама при запуске) — строка поиска в режиме

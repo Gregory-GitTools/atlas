@@ -804,3 +804,22 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   background-color: rgba(0, 0, 0, 0.25);
   filter: none;
 }
+
+/* большой компас поверх карты (layers/compass.js): прозрачный, на середине карты, ложится и крутится вместе с ней;
+   щелчки и пальцы проходят на карту; тень — чтобы белое читалось и на светлой карте */
+.big-compass {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 1200px;
+  pointer-events: none;
+}
+
+.big-compass svg {
+  width: min(70vw, 70vh);
+  height: min(70vw, 70vh);
+  opacity: 0.55;
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.8));
+}

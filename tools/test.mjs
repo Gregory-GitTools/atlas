@@ -181,7 +181,7 @@ try {
     const r = { near: await at(13), mid: await at(7.5), far: await at(5) }; await new Promise((r) => setTimeout(r, 100)); r.label = document.querySelector(".compass-mode").textContent; m.jumpTo({ pitch: 0 }); return r; })()`);
   check("наклон: вблизи 75°, при отдалении меньше, на 100 км — 2D", far.near === 75 && far.mid > 0 && far.mid < 75 && far.far === 0 && far.label === "2D", JSON.stringify(far));
   // навигация (подставные координаты): включаю у Таллина — сразу 3D, я внизу (Грегори 2026-11-10), один раз
-  // шкала 50 м, как при начале записи трека (2026-12-01), дальше масштаб прежний; карта по ходу движения (на восток, потом на север), метка — стрелка; сдвинул карту — сама не
+  // шкала 100 м, как при начале записи трека (2026-12-01, 100 м — 2026-12-02), дальше масштаб прежний; карта по ходу движения (на восток, потом на север), метка — стрелка; сдвинул карту — сама не
   // возвращается, кнопка «Навигация» — ко мне; выровнял рукой — 2D, кнопкой — я в центре;
   // С — я в центре, север вверху; «Куда идти» — точка из окна, расстояние, сторона, путь пешком
   await send("Browser.grantPermissions", { permissions: ["geolocation"], origin: url.replace(/\/$/, "") });
@@ -194,9 +194,9 @@ try {
   await run(`window.confirm = () => true; document.querySelector(".geo-btn").click(); true`);
   await sleep(2500);
   const n2 = await nav();
-  const z50 = Math.round(Math.log2((100 * 40075016.686 * Math.cos((59.437 * Math.PI) / 180)) / (512 * 50)) * 10) / 10;
-  check("навигация: при начале — 3D, я внизу, шкала 50 м, кнопка «Навигация»",
-    n2.follow && n2.mode === "3d" && Math.abs(n2.zoom - z50) <= 0.1 && n2.pitch >= 55 && Math.abs(n2.me.x) <= 3 && Math.abs(n2.me.y - VH / 4) <= 8 && /^Навигация/.test(n2.title), JSON.stringify(n2));
+  const z100 = Math.round(Math.log2((100 * 40075016.686 * Math.cos((59.437 * Math.PI) / 180)) / (512 * 100)) * 10) / 10;
+  check("навигация: при начале — 3D, я внизу, шкала 100 м, кнопка «Навигация»",
+    n2.follow && n2.mode === "3d" && Math.abs(n2.zoom - z100) <= 0.1 && n2.pitch >= 55 && Math.abs(n2.me.x) <= 3 && Math.abs(n2.me.y - VH / 4) <= 8 && /^Навигация/.test(n2.title), JSON.stringify(n2));
   await run(`atlas.map.jumpTo({ zoom: 14.3 }); true`); // дальше — масштаб прежний
   await goTo(59.437, 24.7455);
   await sleep(2500);
@@ -284,10 +284,25 @@ try {
   const walk = await run(`({ ...atlas.route.state(), way: ${navPanel}.querySelector(".nav-way").textContent, hud: ${navStats}.hud, hudRight: (() => { const r = document.querySelector(".hud-nav")?.getBoundingClientRect(); return r && r.right > innerWidth / 2 && r.bottom > innerHeight * 0.6; })() })`);
   // путь — ярко-синий и поверх всех слоёв (даже включённых после него)
   const top = await run(`(() => { const ids = atlas.map.getStyle().layers.map((l) => l.id); return { last: ids.slice(-3), color: atlas.map.getPaintProperty("go-route", "line-color") }; })()`);
-  check("куда идти: путь пешком — линия, длина и время в окне; синяя, поверх всего; внизу справа крупно — сколько осталось и за сколько", walk.route?.way === "foot" && walk.route.points > 10 && /Пешком: .* · \d+ мин/.test(walk.way)
-    && /^\d[\d,]* (м|км)\n\d+ (мин|ч)/.test(walk.hud) && walk.hudRight
+  check("куда идти: путь пешком — линия, длина и время в окне; синяя, поверх всего; внизу справа крупно — сколько осталось, за сколько и прибытие", walk.route?.way === "foot" && walk.route.points > 10 && /Пешком: .* · \d+ мин/.test(walk.way)
+    && /^\d[\d,]* (м|км)\n\d+ (мин|ч).*\n\d\d:\d\d прибытие$/.test(walk.hud) && walk.hudRight
     && top.last.join() === "go-route-casing,go-route,go-line" && top.color === "#0a5cff", JSON.stringify({ walk, top }));
   await shot("00-route");
+  // ушёл с пути дальше 50 м на 10 с — путь заново тем же способом, от меня; карта на весь путь не прыгает
+  await run(`window.__asked = []; window.__realFetch = window.fetch; window.fetch = (u, o) => { if (String(u).includes("/routed-")) __asked.push(String(u)); return __realFetch(u, o); }; true`);
+  await goTo(59.4376, 24.7385);
+  await sleep(3000);
+  const offAt = await run(`({ zoom: atlas.map.getZoom(), asked: __asked.length })`);
+  await sleep(10500);
+  for (let i = 0; i < 20 && !(await run(`__asked.length > 0 && !!atlas.route.state().route`)); i++) await sleep(500);
+  const offR = await run(`({ asked: __asked.map((u) => u.split("/driving/")[1]?.split(";")[0]), route: atlas.route.state().route, zoom: atlas.map.getZoom() })`);
+  check("навигация: ушёл с пути дальше 50 м на 10 с — путь заново пешком от меня, масштаб не прыгает", offAt.asked === 0 && offR.asked.length === 1
+    && /^24\.738/.test(offR.asked[0]) && offR.route?.way === "foot" && offR.route.fromMe && Math.abs(offR.zoom - offAt.zoom) < 0.05, JSON.stringify({ offAt, offR }));
+  await run(`window.fetch = __realFetch; true`);
+  await goTo(59.4376, 24.7455);
+  await sleep(1500);
+  await run(`(async () => { (await import(new URL("core/events.js", location.href))).emit("route-show"); return true; })()`);
+  await sleep(4000);
   // окно места при навигации (Грегори 2026-11-09): стрелка, «Добавить», «Поделиться», «Отметить»; «⋯» — «Сохранить маршрут»
   const placePopup = (title, ll) => `(async () => { const { track } = await import(new URL("core/popups.js", location.href));
     window.__pp = track(new atlas.ctx.maplibregl.Popup()).setLngLat(${JSON.stringify(ll)}).setHTML('<div class="popup-title">${title}</div>').addTo(atlas.map);
@@ -934,6 +949,16 @@ try {
     apk.href === "https://github.com/Gregory-GitTools/atlas/releases/latest/download/Atlas.apk" && apk.shown && /^Приложение для Android/.test(apk.lead)
     && apk.attrib[0] === "rgb(38, 38, 44)" && apk.attrib[1] === "rgb(232, 232, 236)" && apk.attrib[2] === "rgb(232, 232, 236)"
     && apk.popup[0] === "rgb(38, 38, 44)" && apk.popup[1] === "rgb(232, 232, 236)" && apk.tip.includes("rgb(38, 38, 44)") && !apk.tip.includes("rgb(255, 255, 255)"), JSON.stringify(apk));
+  // большой компас (ROADMAP «Навигация дальше»): кнопка «Компас» в барабане «Слои» — роза на середине карты, поворачивается
+  // и ложится вместе с картой, мимо щелчков; выключили — нет
+  const rose = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), m = atlas.map, v = { zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() };
+    await atlas.toggle("layers/compass", true); m.jumpTo({ zoom: 14 }); await wait(50); m.jumpTo({ bearing: 30, pitch: 40 }); await wait(100);
+    const box = document.querySelector(".big-compass"), svg = box?.querySelector("svg"), r = svg?.getBoundingClientRect(), c = m.getContainer().getBoundingClientRect();
+    const out = { shown: !!r?.width, centered: !!r && Math.abs((r.left + r.right) / 2 - (c.left + c.right) / 2) < 30, through: box && getComputedStyle(box).pointerEvents === "none",
+      turn: svg?.style.transform, letters: [...(svg?.querySelectorAll("text") || [])].map((t) => t.textContent).join("") };
+    await atlas.toggle("layers/compass", false); out.gone = !document.querySelector(".big-compass"); m.jumpTo(v); return out; })()`);
+  check("большой компас: «Компас» в «Слоях» — роза С В Ю З на середине карты, крутится и ложится с картой, щелчки проходят на карту",
+    rose.shown && rose.centered && rose.through && rose.turn === "rotateX(40deg) rotate(-30deg)" && rose.letters === "СВЮЗ" && rose.gone, JSON.stringify(rose));
   // приложение Android: в окне (WebView) нет speechSynthesis — читает голос телефона (AtlasSpeech), а всё звучащее
   // сообщает оболочке (AtlasMedia — строка в шторке, звук в фоне). Здесь — подставные мосты в отдельном окне
   const app = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));

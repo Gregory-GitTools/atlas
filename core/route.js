@@ -3,7 +3,7 @@
 // большого круга), расстояние и сторона света — без сети, где я — от навигации (событие «me»).
 // «Проложить путь» — пешком, на велосипеде, на машине: одна линия по дорогам и тропам с длиной и
 // временем (сервер маршрутов OpenStreetMap, routing.openstreetmap.de, без ключа). Без подсказок
-// на поворотах и без пересчёта на ходу. Только по нажатию: туда уходят начало и конец пути.
+// на поворотах. По нажатию — и заново, если ушёл с пути (дальше 50 м 10 с): туда уходят начало и конец пути.
 // Окно — раздел «Навигация» (content/navigation.js, Грегори 2026-11-04: «окно маршрута — в окно
 // поиска»): он шлёт route-target / route-way, отсюда — событие route с тем, что показать.
 // В каждом окне на карте при навигации — ряд кнопок (Грегори 2026-11-09): стрелка «Сюда» (точка — цель,
@@ -163,7 +163,9 @@ export function initRoute({ map, maplibregl, status }) {
       for (let i = 1; i < chain.length; i++) restM += distance(chain[i - 1], chain[i]);
     }
     emit("route", {
-      rest: restM === null ? null : { m: restM, s: restS, text: km(restM), time: restS === null ? "" : time(restS) },
+      // прибытие — часы, когда буду на месте (ROADMAP: «осталось — время, расстояние, прибытие»)
+      rest: restM === null ? null : { m: restM, s: restS, text: km(restM), time: restS === null ? "" : time(restS),
+        arrive: restS === null ? "" : new Date(Date.now() + restS * 1000).toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" }) },
       target: last(), start, finish: target, saved: savedId, me: !!me, busy, stops: stops.map((s) => s.title),
       points: pts.map((p, i) => ({ title: p.title, address: p.address || "", role: p === start ? "start" : p === target ? "finish" : "stop", n: stops.indexOf(p) + 1, done: i < done })),
       canRoute: allowed(self()) && (pts.length > 1 || (!!me && pts.length > 0)),
@@ -187,6 +189,34 @@ export function initRoute({ map, maplibregl, status }) {
       if (bd < 60) passed = best; // с пути не сошёл — пройденное до ближайшей точки
     }
     return route.coords.slice(passed);
+  };
+  // ушёл с пути (ROADMAP: «путь заново, если ушёл с него — дальше 50 м 10 с»): тем же способом от меня, карта при этом
+  // не прыгает; расстояние — до ближайшего отрезка оставшейся линии, раз в секунду; заново — не чаще раза в 30 с
+  const OFF_M = 50, OFF_MS = 10000, AGAIN_MS = 30000;
+  let offSince = 0, offChecked = 0, rerouted = 0, offTimer = 0;
+  const fromPath = (p) => {
+    const c = route.coords, ky = 6371008.8 * k, kx = ky * Math.cos(p[1] * k);
+    let best = Infinity;
+    for (let i = Math.max(1, passed); i < c.length; i++) {
+      const ax = (c[i - 1][0] - p[0]) * kx, ay = (c[i - 1][1] - p[1]) * ky, dx = (c[i][0] - p[0]) * kx - ax, dy = (c[i][1] - p[1]) * ky - ay;
+      const len = dx * dx + dy * dy, t = len ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0;
+      best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+    return best;
+  };
+  const offPath = () => {
+    if (!me || !route?.fromMe || busy) { offSince = 0; return; }
+    const now = Date.now();
+    if (now - offChecked < 1000) return;
+    offChecked = now;
+    if (fromPath(me) <= OFF_M) { offSince = 0; return; }
+    offSince ||= now;
+    // стою — новых замеров нет: проверить ещё раз, когда выйдет срок
+    clearTimeout(offTimer);
+    offTimer = setTimeout(offPath, Math.max(OFF_MS - (now - offSince), AGAIN_MS - (now - rerouted), 0) + 1100);
+    if (now - offSince < OFF_MS || now - rerouted < AGAIN_MS || !navigator.onLine || !allowed(self())) return;
+    rerouted = now; offSince = 0;
+    ask(WAYS.find((w) => w.id === route.way), true, true);
   };
   // пунктир: от меня через оставшиеся точки (навигация включена) или просто по точкам маршрута
   const draw = () => {
@@ -357,8 +387,9 @@ export function initRoute({ map, maplibregl, status }) {
   };
 
   // путь по дорогам: один запрос по нажатию; пока ждали — сменили точку или способ — ответ не нужен. Навигация
-  // включена — от меня к началу и дальше по маршруту; выключена — по точкам маршрута
-  const ask = async (way, again = false) => {
+  // включена — от меня к началу и дальше по маршруту; выключена — по точкам маршрута. quiet — заново, когда ушёл с
+  // пути: весь путь на экран не ставится, не нашёлся — остаётся прежний
+  const ask = async (way, again = false, quiet = false) => {
     const pts = me ? [me, ...ahead().map((p) => p.lngLat)] : all().map((p) => p.lngLat);
     if (pts.length < 2 || !allowed(self())) return;
     if (route?.way === way.id && !again) { route = null; draw(); show(); return; } // второе нажатие — убрать путь
@@ -371,15 +402,15 @@ export function initRoute({ map, maplibregl, status }) {
       const r = res.ok ? (await res.json()).routes?.[0] : null;
       if (n !== asked) return;
       busy = null;
-      if (!r) { status("Путь не найден"); setTimeout(() => status(""), 4000); show(); return; }
+      if (!r) { if (!quiet) { status("Путь не найден"); setTimeout(() => status(""), 4000); } show(); return; }
       route = { way: way.id, coords: r.geometry.coordinates, distance: r.distance, duration: r.duration, fromMe: !!me };
       passed = 0; passedAt = null;
       if (savedId) edited(); // способ — тоже часть маршрута
-      fitPath(map, [...(me ? [me] : []), ...route.coords]); // путь пришёл — весь на экран
+      if (!quiet) fitPath(map, [...(me ? [me] : []), ...route.coords]); // путь пришёл — весь на экран
     } catch {
       if (n !== asked) return;
       busy = null;
-      status("Не удаётся проложить путь"); setTimeout(() => status(""), 4000);
+      if (!quiet) { status("Не удаётся проложить путь"); setTimeout(() => status(""), 4000); }
     }
     draw();
     show();
@@ -395,6 +426,7 @@ export function initRoute({ map, maplibregl, status }) {
     if (me && done < pts.length - 1 && distance(me, pts[done].lngLat) < 40) { done++; drawPoints(); }
     // «Сюда» без места неактивна (Грегори 2026-11-13)
     if (had !== !!me) document.querySelectorAll(".go-here").forEach((b) => (b.disabled = !me));
+    offPath();
     draw();
     show();
   });
