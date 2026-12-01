@@ -916,6 +916,24 @@ try {
   await run(`(async () => { (await import("./core/night.js")).setNightMode("on"); return true; })()`);
   await sleep(1500); await shot("night");
   await run(`(async () => { (await import("./core/night.js")).setNightMode("off"); document.querySelector('[data-panel="settings"] .panel-btn[title=Закрыть]').click(); return true; })()`);
+  // приложение для Android (Грегори 2026-12-01: кнопка «⬇ APK» — в Atlas): в «Установке» ссылка на последнюю сборку
+  // в релизах GitHub; ночью ⓘ и окна на карте — светлый текст на тёмном (было: чёрный на чёрном, белое окно)
+  const apk = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    (await import("./core/events.js")).emit("settings-open"); await wait(400);
+    const sp = document.querySelector('[data-panel="settings"]'), a = sp.querySelector(".apk-btn");
+    const r = { href: a?.href, shown: !!a && !a.hidden && a.getBoundingClientRect().width > 0, lead: a?.previousElementSibling.textContent };
+    const N = await import("./core/night.js"); N.setNightMode("on"); await wait(100);
+    const at = document.querySelector(".maplibregl-ctrl-attrib-button"); at.click(); await wait(200);
+    const box = document.querySelector(".maplibregl-ctrl-attrib");
+    r.attrib = [getComputedStyle(box).backgroundColor, getComputedStyle(box).color, getComputedStyle(box.querySelector("a")).color]; at.click();
+    const p = new atlas.ctx.maplibregl.Popup().setLngLat(atlas.map.getCenter()).setHTML("<b>Окно</b>").addTo(atlas.map); await wait(200);
+    const c = document.querySelector(".maplibregl-popup-content"), tip = document.querySelector(".maplibregl-popup-tip");
+    r.popup = [getComputedStyle(c).backgroundColor, getComputedStyle(c).color]; r.tip = [...new Set(["Top", "Bottom", "Left", "Right"].map((k) => getComputedStyle(tip)["border" + k + "Color"]))]; p.remove();
+    N.setNightMode("off"); sp.querySelector(".panel-btn[title=Закрыть]").click(); return r; })()`);
+  check("Android: в «Установке» — «⬇ APK» на последнюю сборку; ночью ⓘ и окна на карте — светлый текст на тёмном",
+    apk.href === "https://github.com/Gregory-GitTools/atlas/releases/latest/download/Atlas.apk" && apk.shown && /^Приложение для Android/.test(apk.lead)
+    && apk.attrib[0] === "rgb(38, 38, 44)" && apk.attrib[1] === "rgb(232, 232, 236)" && apk.attrib[2] === "rgb(232, 232, 236)"
+    && apk.popup[0] === "rgb(38, 38, 44)" && apk.popup[1] === "rgb(232, 232, 236)" && apk.tip.includes("rgb(38, 38, 44)") && !apk.tip.includes("rgb(255, 255, 255)"), JSON.stringify(apk));
   // приложение Android: в окне (WebView) нет speechSynthesis — читает голос телефона (AtlasSpeech), а всё звучащее
   // сообщает оболочке (AtlasMedia — строка в шторке, звук в фоне). Здесь — подставные мосты в отдельном окне
   const app = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));

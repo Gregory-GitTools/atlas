@@ -775,7 +775,14 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 }
 
 .maplibregl-ctrl-attrib.maplibregl-compact-show {
+  z-index: 1; /* раскрыта — поверх «Город · Страна» и шкалы */
   background: var(--panel);
+  color: var(--text);
+}
+
+/* ссылки источников — цветом текста окна (у MapLibre они чёрные: ночью не видны) */
+.maplibregl-ctrl-attrib.maplibregl-compact-show a {
+  color: inherit;
 }
 
 /* ⓘ — как остальные кнопки поверх карты: полупрозрачный кружок, значок белый, без белого канта

@@ -48,7 +48,7 @@ gradlew assembleRelease bundleRelease
 Перед выпуском новой сборки в Google Play поднимите `versionCode` в `android/app/build.gradle`.
 
 **Выпуск на GitHub.** Каждую новую сборку выкладываем релизом: на него ведёт ссылка «последняя версия»
-`https://github.com/Gregory-GitTools/atlas/releases/latest/download/Atlas.apk` (кнопка «⬇ APK» на сайте padel).
+`https://github.com/Gregory-GitTools/atlas/releases/latest/download/Atlas.apk` (кнопка «⬇ APK» в «Настройках» → «Установка» сайта Atlas).
 Файл в релизе должен называться ровно `Atlas.apk`:
 
 ```

@@ -4,6 +4,7 @@
 // кнопкой — «Установка и удаление вручную», с напоминанием, что программа записана в Windows.
 // Адрес ?install — открыть настройки сразу на этом разделе (с него приходит Edge).
 import { isMobile } from "./modules.js";
+import { appVersion } from "./version.js";
 
 const SITE = "gregory-gittools.github.io/atlas";
 const EDGE = `<img class="logo" src="icons/edge.svg" alt="">`;
@@ -97,8 +98,38 @@ export function installSection() {
        <ol><li>Пуск → <b>Параметры</b> → <b>Приложения</b>.</li>
        <li>Найдите <b>Atlas</b> → <b>Удалить</b>.</li></ol>
        <p class="set-hint">Удалить только ярлык с рабочего стола мало — программа записана в Windows.</p>`;
-  box.append(manual);
+  box.append(manual, apkRow());
   return box;
+}
+
+// приложение для Android (Грегори 2026-12-01: кнопка «⬇ APK» — в Atlas, не на сайте padel): ссылка на последнюю
+// сборку в релизах GitHub (каждая сборка выкладывается релизом с файлом Atlas.apk — app-android/README.md);
+// номер — у GitHub. В приложении — какое стоит; кнопка — только если вышло новее
+const APK = "https://github.com/Gregory-GitTools/atlas/releases/latest/download/Atlas.apk";
+const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false; };
+let latest = null, asking = null; // номер последней сборки — один запрос на открытие страницы
+function apkRow() {
+  const row = document.createElement("div");
+  row.className = "install-row apk-row";
+  const lead = document.createElement("p");
+  lead.className = "install-lead";
+  const link = Object.assign(document.createElement("a"), { className: "text-btn install-btn apk-btn", href: APK, textContent: "⬇ APK" });
+  row.append(lead, link);
+  const mine = appVersion();
+  const paint = () => {
+    lead.textContent = mine ? `Приложение для Android ${mine}${latest && !newer(latest, mine) ? " — последняя версия" : ""}`
+      : `Приложение для Android${latest ? " " + latest : ""} — телефон и магнитола`;
+    link.hidden = !!mine && !(latest && newer(latest, mine));
+    if (mine) link.textContent = "⬇ Обновить";
+  };
+  paint();
+  if (!latest) asking ??= fetch("https://api.github.com/repos/Gregory-GitTools/atlas/releases/latest")
+    .then((r) => (r.ok ? r.json() : null)).then((j) => (latest = j?.tag_name?.replace(/^v/, "") || null)).catch(() => null)
+    .finally(() => { if (!latest) asking = null; }); // без сети — спросим при следующем открытии
+  asking?.then(paint);
+  return row;
 }
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

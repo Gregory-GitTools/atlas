@@ -578,6 +578,16 @@ html, body {
   margin: 0;
 }
 
+/* приложение для Android — ссылка на последнюю сборку (core/install.js) */
+.apk-row {
+  margin-top: 10px;
+  align-items: center;
+}
+
+.apk-btn {
+  text-decoration: none;
+}
+
 .install-manual {
   margin-top: 6px;
   font-size: 12px;
@@ -1200,7 +1210,29 @@ html, body {
   /* шрифт и размеры — как в окнах разделов (Грегори 2026-11-11): название 15, текст 13, подписи 12 */
   font: 13px/1.4 var(--font);
   color: var(--text);
+  background: var(--panel);
   box-shadow: var(--shadow);
+}
+
+/* хвостик окна — цветом окна (у MapLibre он белый: ночью торчал бы белым) */
+.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--panel);
+}
+
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--panel);
+}
+
+.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--panel);
+}
+
+.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--panel);
 }
 
 .popup-wiki {
