@@ -1067,6 +1067,21 @@ try {
   check("поиск: отметка остаётся при смене режима, у лупы её название снова в строке; крестик тихо убирает её без истории",
     keepMark.title && !keepMark.inMode.text && keepMark.inMode.marker && keepMark.back.text === keepMark.title && keepMark.back.clear && keepMark.gone && !keepMark.list && !keepMark.text,
     JSON.stringify(keepMark));
+  // найденное снимается и крестиком «Поиска» в барабане, и при выключении навигации (Грегори 2026-12-02)
+  const dropMark = await run(`(async () => { const ev = await import(new URL("core/events.js", location.href)), wait = (t) => new Promise((r) => setTimeout(r, t));
+    const i = document.querySelector(".search-box input"), pin = () => !!document.querySelector(".maplibregl-marker[style*='z-index'], .maplibregl-marker");
+    const find = async () => { i.value = "Tallinn"; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+      for (let t = 0; t < 40 && !document.querySelector(".search-results .search-item"); t++) await wait(250);
+      document.querySelector(".search-results .search-item")?.click(); await wait(300); return pin(); };
+    const r = { a: await find() };
+    document.querySelector('.wheel-content .layers-circle[data-key="search"]')?.parentElement.querySelector(".layers-clear")?.click(); await wait(300);
+    r.cross = pin(); r.text = i.value;
+    document.querySelector(".search-toggle").click(); await wait(500);
+    r.b = await find();
+    ev.emit("nav", { on: false }); await wait(200);
+    r.nav = pin(); await wait(1500); return r; })()`); // пауза — Nominatim просит не чаще раза в секунду
+  check("поиск: найденное снимается крестиком «Поиска» в барабане и при выключении навигации",
+    dropMark.a && !dropMark.cross && !dropMark.text && dropMark.b && !dropMark.nav, JSON.stringify(dropMark));
   // лупа в строке — всегда поиск мест (Грегори 2026-11-22): в режиме «Трек» найденное лупой — в обе истории и
   // целью (карточка со способами); цель уже есть — окно места (Добавить или Сюда), цель та же, режим тот же
   const lensNav = await run(`(async () => { const s = await import(new URL("core/search.js", location.href)), ev = await import(new URL("core/events.js", location.href));

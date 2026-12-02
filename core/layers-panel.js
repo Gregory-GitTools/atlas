@@ -150,7 +150,7 @@ export function initLayersPanel(ctx) {
     content: { id: "search", column: { home: () => { emit("search-plain"); setSearch(true); emit("search-list"); },
       // светится, пока строка — обычный поиск мест (Грегори 2026-11-11: «кнопка не реагирует на нажатие, другие
       // меняются на инверсию»); крестик — спрятать строку поиска (навигация и разделы работают дальше)
-      isOpen: () => searchOn && !mode, close: () => setSearch(false) } } };
+      isOpen: () => searchOn && !mode, close: () => { setSearch(false); emit("search-pin-clear"); } } } };
   // последней — «Настройки» (Грегори 2026-11-06: «настройки в верхний барабан»)
   const SETTINGS_ENTRY = { key: "settings", title: "Настройки", icon: GEAR_ICON, tone: "maps", plain: [],
     content: { id: "settings", column: { home: () => emit("settings-open"), isOpen: () => panelOpen("settings"), close: () => closePanel("settings") } } };

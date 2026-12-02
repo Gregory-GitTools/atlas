@@ -122,6 +122,15 @@ export function initSearch({ map, maplibregl }) {
   // открыт ли поиск (кнопка справа вверху) — карточка пути видна только с ним
   let searchOn = false, cardShown = false, routeViewing = false;
   on("search-shown", (v) => { searchOn = v; refresh(false); });
+  // найденное место снимается с карты (Грегори 2026-12-02): при выключении навигации и крестиком «Поиска» в барабане
+  const dropPin = () => {
+    if (!marker) return;
+    marker.remove(); marker = null;
+    if (!mode && input.value === markTitle) { input.value = ""; clearBtn.hidden = true; }
+    markTitle = "";
+  };
+  on("nav", ({ on: navOn }) => { if (!navOn) dropPin(); }, { replay: false });
+  on("search-pin-clear", dropPin, { replay: false });
 
   // ---------- режим раздела ----------
   setMode = (m) => {
