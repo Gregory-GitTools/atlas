@@ -461,7 +461,9 @@ function wantInView() {
 }
 
 // ---------- карта ----------
-let shown = false, frame = 0;
+// mine — включена кнопка «Свои фото» в кружке «Фото» (ROADMAP, Грегори 2026-12-01: «Свои фото — в кружке «Фото»
+// давай оставим. Посмотрим что из этого выйдет»): снимки на карте и в ленте и при закрытой панели альбомов
+let shown = false, frame = 0, mine = false;
 const pt = (p) => [p.rec.lon, p.rec.lat];
 const located = () => { const mine = under(root()); return [...photos.values()].filter((p) => p.rec?.lat && mine(p.album)); };
 // открыт альбом или поездка — на карте только они (Грегори 2026-11-25: «после выбора альбома на карте оставался
@@ -1527,7 +1529,7 @@ panel.onClose(() => {
   currentCountry = null;
   currentRoot = null;
   searchText = "";
-  showOnMap(false);
+  if (mine) drawMap(); else showOnMap(false);
   if (searchMode() === MODE) setSearchMode(null);
   emit("module", { id: "content/albums", on: false });
 });
@@ -1552,7 +1554,8 @@ function wire() {
     const p = photos.get(f.properties.photo);
     // на телефоне касание снимка, чьё окно уже открыто, — галерея (окно ещё не закрылось: этот обработчик раньше)
     if (p && touchUI() && popupPhoto === p.id) { gallery(p.album, p.id); return; }
-    if (p) { showPhoto(p); focusPhoto(p); }
+    // панель закрыта («Свои фото») — только окно снимка, как у Commons
+    if (p) { showPhoto(p); if (isOpen("albums")) focusPhoto(p); }
   });
   // двойной щелчок по снимку — его альбом в галерее, карта не приближается
   map.on("dblclick", (e) => {
@@ -1563,6 +1566,30 @@ function wire() {
     gallery(p.album, p.id);
   });
 }
+
+// «Свои фото» — кнопка в кружке «Фото»: все свои снимки с местом на карте, в ленте и галерее рядом с Commons,
+// без панели альбомов; выключить — снимки уходят, если панель альбомов не открыта
+register({
+  id: "layers/my-photos",
+  kind: "layer",
+  group: "photo",
+  title: "Свои фото",
+  hint: "Свои снимки на карте, в ленте и в галерее",
+  icon: svg(CAMERA_D, 18),
+  sends: "чтение альбомов папки «Альбомы» (GitHub, сайт travel-earth); снимки с компьютера никуда не уходят",
+  async enable(c) {
+    ctx = c;
+    wire();
+    mine = true;
+    showOnMap(true);
+    await load(c);
+    drawMap();
+  },
+  disable() {
+    mine = false;
+    if (!isOpen("albums")) showOnMap(false);
+  },
+});
 
 register({
   id: "content/albums",
@@ -1595,7 +1622,7 @@ register({
   stats: () => ({ albums: albums.size, tracks: [...albums.values()].reduce((n, a) => n + a.tracks.length, 0), groups: groups.size, photos: photos.size, located: located().length, thumbs: [...photos.values()].filter((p) => p.thumb).length,
     countries: countries().map(([n, k]) => `${n}:${k}`), busy,
     phone: [...albums.values()].filter((a) => a.id.startsWith(`${PHONE_ROOT}/`)).map((a) => `${a.name}:${a.photos.length}${a.point ? ":место" : ""}`).sort(), shown, dups: dups && { busy: dups.busy, same: dups.same.length, like: dups.like.length, view: dupView }, open: openAlbum?.title || openGroup?.title || null, country: currentCountry,
-    map: shown ? { albums: albumData().features.length, photos: dotData().features.length } : null, oldFirst,
+    map: shown ? { albums: albumData().features.length, photos: dotData().features.length } : null, first: shown ? dotData().features[0]?.geometry.coordinates : null, oldFirst,
     root: currentRoot, sources: sources(), flat: !byCountry, scan, watching: watchers.length }),
   pickFolder: () => pickFolder(),
   forgetFolder: (name) => forgetFolder(dirs.find((d) => d.name === name)),

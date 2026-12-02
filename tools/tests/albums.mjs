@@ -37,6 +37,32 @@ export default async function ({ OUT, PHONE, acts, back, c2, c3, check, closeLay
     check("альбомы: крестик значка — закрыть, снимки с карты и ленты убраны", await run(`document.querySelector('[data-panel="albums"]').hidden && !atlas.map.getLayer("albums-dots") && !document.querySelectorAll(".photo-strip-item").length`));
     await run(closeLayers);
 
+    // «Свои фото» в кружке «Фото»: снимки на карте и в ленте без панели альбомов; щелчок — окно снимка, панель закрыта;
+    // выключили — снимки ушли
+    const mp = await run(`(async () => { const m = atlas.map, v = { center: m.getCenter(), zoom: m.getZoom() };
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const ok = () => atlas.map.queryRenderedFeatures({ layers: ["albums-dots", "albums-thumbs"].filter((id) => m.getLayer(id)) });
+      await atlas.toggle("layers/my-photos", true);
+      const btn = atlas.modules().find((x) => x.id === "layers/my-photos");
+      for (let i = 0; i < 40 && !${as}.first; i++) await wait(500);
+      const pt = ${as}.first;
+      if (pt) m.jumpTo({ center: pt, zoom: 16 });
+      for (let i = 0; i < 40 && !(ok().length && document.querySelectorAll(".photo-strip-item").length); i++) await wait(500);
+      const out = { group: btn.group, on: ok().length, strip: document.querySelectorAll(".photo-strip-item").length,
+        panel: !document.querySelector('[data-panel="albums"]').hidden };
+      const f = ok()[0];
+      if (f) { const { x, y } = m.project(f.geometry.coordinates); m.fire("click", { point: { x, y }, lngLat: m.unproject([x, y]), originalEvent: {} }); }
+      await wait(300);
+      out.popup = !!document.querySelector(".maplibregl-popup .popup-photo");
+      out.panelAfter = !document.querySelector('[data-panel="albums"]').hidden;
+      document.querySelector(".maplibregl-popup-close-button")?.click();
+      await atlas.toggle("layers/my-photos", false);
+      await wait(300);
+      out.off = !m.getLayer("albums-dots") && !document.querySelectorAll(".photo-strip-item").length;
+      m.jumpTo(v); return out; })()`);
+    check("«Свои фото»: в кружке «Фото», снимки на карте и в ленте без панели альбомов, щелчок — окно снимка; выключили — убраны",
+      mp.group === "photo" && mp.on > 0 && mp.strip > 0 && !mp.panel && mp.popup && !mp.panelAfter && mp.off, JSON.stringify(mp));
+
     // своя папка с поездкой (выдуманная, в памяти): поездка с днями-подпапками — одной строкой в стране,
     // внутри — «Избранное» (из «_Alboms» в корне: метка photo-editor ведёт в поездку; «Temp» без поездки — нигде, своей строки нет) первым, «_Deleted» не читается, дни по порядку папок, снимки самой папки поездки — последними, «[Originals]» пропущены; назад — в поездку.
     // В «Риге» — живое фото (r.jpg + r.mov) и ролик v.mp4 (tools/test-clip.mp4: 1 с, 64×48, внутри дата 1.01.2024; место из ролика проверено на настоящих роликах iPhone — здесь оно увело бы «Ригу» в другую страну)
