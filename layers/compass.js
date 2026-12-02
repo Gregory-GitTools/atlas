@@ -18,31 +18,37 @@ const ROSE = `<svg viewBox="0 0 200 200"><g fill="none" stroke="#fff"><circle cx
 let box = null, rose = null, follow = null;
 
 // Гироскоп (Грегори 2026-12-02: «компас немного оживить… графику не меняй, просто добавить наклон телефона; на
-// компьютере наклона не надо»): на сенсорном экране роза кренится вслед за наклоном телефона и плавно
-// возвращается, когда телефон держат ровно, — как диск гироскопа; «ровно» — как его держат сейчас (среднее за
-// ~2 с), так что в руке под любым углом роза не ложится плашмя. Поворот по-прежнему вместе с картой
+// компьютере наклона не надо»; потом: «при любом наклоне идёт кивок, а потом откат… компас при вертикальном
+// расположении телефона под углом 15°… плавно ложится на поверхность, плоско, при наклоне телефона 15° и остаётся
+// лежать без наклона при меньших углах»): берётся только, насколько экран отклонён от горизонтали — угол между
+// экраном и столом, acos(cos β · cos γ), одинаково стоя и лёжа, без сторон; до 15° роза плоская, к вертикальному
+// телефону плавно наклоняется до 15°. Никакого «отката» — держите под углом, роза так и остаётся. Поворот —
+// по-прежнему вместе с картой
 // сенсорный экран — как у ленты снимков (touchUI): без наведения мышью, с касаниями или узкий (телефон, планшет,
 // магнитола); на компьютере событий наклона всё равно нет
 const touch = () => matchMedia("(hover: none)").matches || navigator.maxTouchPoints > 0 || innerWidth <= 600;
-const LIMIT = 35; // крен не больше, градусов
-let tilt = { x: 0, y: 0 }, base = null, lastT = 0, raf = 0;
-const clamp = (v) => Math.max(-LIMIT, Math.min(LIMIT, v));
+const FLAT = 15, MAX = 15; // до FLAT° наклона телефона роза плоская; вертикальный телефон — роза под MAX°
+let want = 0, lean = 0, raf = 0, lastT = 0;
+const leanOf = (t) => (t <= FLAT ? 0 : ((Math.min(90, t) - FLAT) / (90 - FLAT)) * MAX);
+const glide = () => {
+  raf = 0;
+  // плавно, без дрожи датчика: догоняет за ~0,5 с при любой частоте кадров
+  const now = performance.now(), dt = lastT ? Math.min(0.25, (now - lastT) / 1000) : 1 / 60;
+  lastT = now;
+  lean += (want - lean) * (1 - Math.exp(-dt / 0.15));
+  if (Math.abs(want - lean) < 0.05) lean = want;
+  follow?.();
+  if (lean !== want) raf = requestAnimationFrame(glide); else lastT = 0;
+};
 const onTilt = (e) => {
   if (e.beta == null || e.gamma == null) return;
-  const now = performance.now(), dt = lastT ? Math.min(0.2, (now - lastT) / 1000) : 0;
-  lastT = now;
-  // лёжа (магнитола, планшет) оси экрана меняются местами
-  const a = (screen.orientation?.angle ?? window.orientation ?? 0) || 0;
-  const raw = a === 90 ? { x: -e.gamma, y: e.beta } : a === -90 || a === 270 ? { x: e.gamma, y: -e.beta } : { x: e.beta, y: e.gamma };
-  if (!base) base = { ...raw };
-  const k = 1 - Math.exp(-dt / 2); // «ровно» догоняет за ~2 с
-  base.x += (raw.x - base.x) * k; base.y += (raw.y - base.y) * k;
-  tilt = { x: clamp(raw.x - base.x), y: clamp(raw.y - base.y) };
-  if (!raf) raf = requestAnimationFrame(() => { raf = 0; follow?.(); });
+  const r = Math.PI / 180, t = Math.acos(Math.max(-1, Math.min(1, Math.cos(e.beta * r) * Math.cos(e.gamma * r)))) / r;
+  want = leanOf(t);
+  if (!raf) raf = requestAnimationFrame(glide);
 };
 
 // для проверки: сенсорный ли экран и текущий крен
-window.atlasCompass = () => ({ touch: touch(), tilt, base });
+window.atlasCompass = () => ({ touch: touch(), want, lean });
 
 // «С» на кнопке компаса (Грегори 2026-12-02: «увязать его с кнопкой компаса С. Не зря же мы её делали»):
 // перешли в «Север» — большой компас включается; ушли из «Севера» — выключается, если его включил «С»
@@ -53,7 +59,13 @@ on("compass-mode", async ({ mode }) => {
   lastMode = mode;
   const ctx = window.atlas?.ctx;
   if (!ctx || was === null) return; // при запуске — только запомнить режим
-  if (mode === "north" && was !== "north" && !me()?.active) { byNorth = true; await toggle(ID, ctx, true, { by: "compass" }); }
+  // включается, когда карта довернулась на север: включение слоя посреди поворота обрывало его (карта
+  // оставалась наклонённой и повёрнутой)
+  if (mode === "north" && was !== "north" && !me()?.active) {
+    byNorth = true;
+    if (ctx.map.isMoving()) await new Promise((r) => ctx.map.once("moveend", r));
+    if (lastMode === "north" && byNorth && !me()?.active) await toggle(ID, ctx, true, { by: "compass" });
+  }
   else if (mode !== "north" && was === "north" && byNorth) { byNorth = false; if (me()?.active) await toggle(ID, ctx, false); }
 });
 
@@ -70,11 +82,10 @@ register({
     rose = box.firstElementChild;
     const c = map.getContainer();
     c.insertBefore(box, c.querySelector(".maplibregl-control-container"));
-    tilt = { x: 0, y: 0 }; base = null; lastT = 0;
+    want = lean = lastT = 0;
     follow = () => {
-      const x = Math.max(-80, Math.min(80, map.getPitch() + tilt.x));
-      const r1 = (v) => Math.round(v * 10) / 10 || 0; // без «-0»
-      rose.style.transform = `rotateX(${r1(x)}deg) rotateY(${r1(-tilt.y)}deg) rotate(${-map.getBearing()}deg)`;
+      const x = Math.min(80, map.getPitch() + lean);
+      rose.style.transform = `rotateX(${Math.round(x * 10) / 10}deg) rotate(${-map.getBearing()}deg)`;
     };
     map.on("move", follow);
     if (touch()) addEventListener("deviceorientation", onTilt);

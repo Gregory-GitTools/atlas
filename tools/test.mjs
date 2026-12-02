@@ -958,7 +958,7 @@ try {
       turn: svg?.style.transform, letters: [...(svg?.querySelectorAll("text") || [])].map((t) => t.textContent).join("") };
     await atlas.toggle("layers/compass", false); out.gone = !document.querySelector(".big-compass"); m.jumpTo(v); return out; })()`);
   check("большой компас: «Компас» в «Слоях» — роза С В Ю З на середине карты, крутится и ложится с картой, щелчки проходят на карту",
-    rose.shown && rose.centered && rose.through && rose.turn === "rotateX(40deg) rotateY(0deg) rotate(-30deg)" && rose.letters === "СВЮЗ" && rose.gone, JSON.stringify(rose));
+    rose.shown && rose.centered && rose.through && rose.turn === "rotateX(40deg) rotate(-30deg)" && rose.letters === "СВЮЗ" && rose.gone, JSON.stringify(rose));
   // Грегори 2026-12-02: «Компас» — своей кнопкой прямо в барабане «Слои» (не в «Ещё»), значок во всю кнопку; режим «С»
   // кнопки компаса включает его, уход из «С» — выключает; на телефоне роза кренится за наклоном (гироскоп), на компьютере — нет
   const gyro = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), m = atlas.map, v = { bearing: m.getBearing(), pitch: m.getPitch() };
@@ -972,14 +972,20 @@ try {
     for (let k = 0; k < 3 && mode() !== "2D"; k++) { btn.click(); await wait(1300); }
     await atlas.toggle("layers/compass", true); m.jumpTo({ pitch: 0, bearing: 0 }); await wait(100);
     const tiltBy = async (beta, gamma) => { dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 0, beta, gamma })); await wait(60); };
-    await tiltBy(40, 0); await tiltBy(40, 0); await tiltBy(60, 15); await wait(50);
-    r.tilted = document.querySelector(".big-compass svg").style.transform;
+    // телефон вертикально — роза под 15°; почти плашмя (10°) — плоская; лёжа (γ) — так же
+    for (let k = 0; k < 10; k++) await tiltBy(90, 0);
+    await wait(800); r.tilted = document.querySelector(".big-compass svg").style.transform;
+    for (let k = 0; k < 10; k++) await tiltBy(10, 0);
+    await wait(800); r.flat = document.querySelector(".big-compass svg").style.transform;
+    for (let k = 0; k < 10; k++) await tiltBy(0, 52.5);
+    await wait(800); r.side = document.querySelector(".big-compass svg").style.transform;
     r.state = window.atlasCompass?.(); r.angle = screen.orientation?.angle; r.hover = matchMedia("(hover: none)").matches; r.mtp = navigator.maxTouchPoints;
     await atlas.toggle("layers/compass", false); m.jumpTo(v); return r; })()`);
-  const leaned = /rotateX\((-?[\d.]+)deg\) rotateY\((-?[\d.]+)deg\)/.exec(gyro.tilted || "");
+  const leanX = (s) => Number(/rotateX\((-?[\d.]+)deg\)/.exec(s || "")?.[1]);
   check("большой компас: своя кнопка в барабане «Слои», значок во всю кнопку; «С» включает, уход из «С» — выключает; гироскоп — только на телефоне",
-    gyro.solo && gyro.icon === "28" && gyro.north && !gyro.left && !!leaned
-    && (PHONE || CAR ? Number(leaned[1]) > 5 && Number(leaned[2]) < -2 : Number(leaned[1]) === 0 && Number(leaned[2]) === 0), JSON.stringify(gyro));
+    gyro.solo && gyro.icon === "28" && gyro.north && !gyro.left && !/rotateY/.test(gyro.tilted || "")
+    && (PHONE || CAR ? Math.abs(leanX(gyro.tilted) - 15) < 0.5 && leanX(gyro.flat) === 0 && Math.abs(leanX(gyro.side) - 7.5) < 0.5
+      : leanX(gyro.tilted) === 0 && leanX(gyro.flat) === 0), JSON.stringify(gyro));
   // приложение Android: в окне (WebView) нет speechSynthesis — читает голос телефона (AtlasSpeech), а всё звучащее
   // сообщает оболочке (AtlasMedia — строка в шторке, звук в фоне). Здесь — подставные мосты в отдельном окне
   const app = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));
