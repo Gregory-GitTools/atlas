@@ -129,9 +129,11 @@ export function initLayersPanel(ctx) {
   const placeEntries = () => groupEntries((g) => g.id === PLACES, false);
   const groupEntries = (which, withMaps) => {
     const usable = modules("layer").filter(available).filter((m) => m.group !== "hidden");
+    // своя кнопка прямо в барабане, без карусели (solo: «Компас», Грегори 2026-12-02: «поставь сразу на кнопку»)
+    const solo = withMaps ? usable.filter((m) => m.solo).map((m) => ({ key: m.id, title: m.title, icon: m.icon, tone: m.tone || "maps", solo: m, plain: [] })) : [];
     const maps = { key: "maps", title: "Карты", tone: "maps", maps: true, plain: usable.filter((m) => groupOf(m) === MAPS_GROUP) };
     return [...(withMaps ? [maps] : []), ...GROUPS.filter(which).flatMap((g) => {
-      const mods = usable.filter((m) => groupOf(m) === g.id);
+      const mods = usable.filter((m) => !m.solo && groupOf(m) === g.id);
       const withMenu = mods.filter((m) => m.menu);
       let plain = mods.filter((m) => !m.menu);
       const host = withMenu.find((m) => m.title === g.title);
@@ -139,7 +141,7 @@ export function initLayersPanel(ctx) {
       if (host) plain = [];
       if (plain.length) out.unshift({ key: g.id, title: g.title, icon: g.icon || plain[0].icon, tone: g.tone, plain });
       return out;
-    })];
+    }), ...solo];
   };
   // кнопки барабана разделов — порядок как в MODULES (модули грузятся параллельно, регистрируются вразнобой)
   // первой — «Поиск места» (Грегори 2026-11-06: «в верхнем барабане не хватает кнопки Лупа»): выйти из
@@ -523,14 +525,14 @@ export function initLayersPanel(ctx) {
         if (chosen && chosen !== e.title) c.ariaLabel = `${e.title}: ${chosen}`;
         c.dataset.key = e.key;
         c.addEventListener("mouseenter", () => list[R.centerIndex()]?.c === c && R.settled() && showTip());
-        const anyOn = !!e.module?.active || e.plain.some((m) => m.active) || !!e.content?.column.isOpen() || (e.key === "content/navigation" && !!routeNow?.target);
+        const anyOn = !!e.solo?.active || !!e.module?.active || e.plain.some((m) => m.active) || !!e.content?.column.isOpen() || (e.key === "content/navigation" && !!routeNow?.target);
         c.classList.toggle("on", anyOn);
         x.hidden = !anyOn;
         // крестик: выключить всё в кнопке и забыть отмеченные виды (Грегори, 2026-10-29)
         x.addEventListener("click", async (ev) => {
           ev.stopPropagation();
           x.disabled = true;
-          for (const m of [e.module, ...e.plain]) if (m?.active) await switchTo(m, false);
+          for (const m of [e.solo, e.module, ...e.plain]) if (m?.active) await switchTo(m, false);
           e.content?.column.close();
           e.module?.menu.clear?.();
           render();
@@ -542,6 +544,7 @@ export function initLayersPanel(ctx) {
           // раздел — сразу его панель; слой — карусель. Окно раздела уже открыто — кнопка его сворачивает и
           // разворачивает; у навигации с целью — карточку пути (как раньше значки в столбике под логотипом)
           const act = () => {
+            if (e.solo) { closeFrom(0); return switchTo(e.solo, !e.solo.active); }
             if (!e.content) return show(e.key);
             // стрелка пути — ко мне: 3D, 200 м, по ходу (Грегори 2026-11-21: «это как начать»); уже так — карточка пути
             if (e.key === "content/navigation" && routeNow?.target) {

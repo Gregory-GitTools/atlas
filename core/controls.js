@@ -473,7 +473,7 @@ export function addCompass(map) {
   };
   const next = () => (mode === "3d" ? "north" : mode === "north" ? "2d" : map.getMaxPitch() < 5 ? "north" : "3d");
   const update = () => {
-    if (compassMode !== mode) { compassMode = mode; for (const f of modeWatchers) f(mode); }
+    if (compassMode !== mode) { compassMode = mode; for (const f of modeWatchers) f(mode); emit("compass-mode", { mode }); }
     needle.style.transform = `rotateX(${map.getPitch()}deg) rotate(${-map.getBearing()}deg)`;
     label.textContent = LABEL[mode];
     btn.title = `${TITLE[mode]}. Щелчок — ${TITLE[next()].split(" — ")[0].split(",")[0].toLowerCase()}`;
