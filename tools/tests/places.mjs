@@ -263,6 +263,19 @@ export default async function ({ back, check, clickAt, closeLayers, exitMode, fa
     check("окна: в шапке «Свернуть» и «Закрыть» 34 px, как в карточке; кнопка раздела в барабане сворачивает и разворачивает, строка — разворачивает; карточка пути — кнопкой навигации, одно окно за раз, барабан не закрывается",
       JSON.stringify(head) === '["Свернуть:34","Закрыть:34"]' && !fold1.shown && fold1.on && fold2 && !fold2b && fold3 && !arrow1.card && arrow1.arrow && arrow2.card && !arrow2.panel
       && !arrow3.card && arrow3.panel && arrow3.wheel, JSON.stringify({ head, fold1, fold2, fold2b, fold3, arrow1, arrow2, arrow3 }));
+    // значки всех экскурсий у их регионов, щелчок по значку — экскурсия (Италия — первой, места находятся по одному)
+    await run(`atlas.map.jumpTo({ center: [12.4, 42.5], zoom: 4.5 }); true`);
+    for (let i = 0; i < 60 && (await run(`atlas.map.queryRenderedFeatures({ layers: ["tour-marks"] }).length`)) < 2; i++) await sleep(1000);
+    const mk = await run(`(async () => { const m = atlas.map, f = m.queryRenderedFeatures({ layers: ["tour-marks"] });
+      const out = { marks: ${ts}.marks, shown: f.length, icon: f[0]?.properties.icon, title: f[0]?.properties.title };
+      if (f[0]) { const { x, y } = m.project(f[0].geometry.coordinates); m.fire("click", { point: { x, y }, lngLat: m.unproject([x, y]), originalEvent: {} }); }
+      await new Promise((r) => setTimeout(r, 400));
+      out.open = ${ts}.open; out.after = ${ts}.marks; return out; })()`);
+    check("экскурсии: значки всех экскурсий у регионов с названием, щелчок — экскурсия открыта, значки ушли",
+      mk.marks >= 2 && mk.shown >= 2 && /^tour-mark-/.test(mk.icon) && mk.open === mk.title && mk.after === 0, JSON.stringify(mk));
+    await shot("98-tour-marks");
+    await run(`document.querySelector('[data-panel="tours"] .pb-bar .pb-btn')?.click(); true`);
+    await sleep(300);
     await run(`(([...document.querySelectorAll(".tr-row")].find((r) => /Венеция/.test(r.textContent))) || document.querySelector(".tr-row")).click(); true`);
     for (let i = 0; i < 60 && (await run(`${ts}.found`)) < 3; i++) await sleep(1000);
     for (let i = 0; i < 30 && !(await run(`atlas.map.queryRenderedFeatures({ layers: ["tour-stops"] }).length >= 2`)); i++) await sleep(1000);

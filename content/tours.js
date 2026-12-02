@@ -219,11 +219,27 @@ let languageList = [];
 on("languages", (list) => { languageList = list; if (openTour) renderTour(); });
 const languageFor = (t) => languageList.find((lg) => lg.countries.some((c) => c.toLowerCase() === countryOf(t).toLowerCase()));
 
-// ---------- карта: остановки открытой экскурсии ----------
+// ---------- карта: значки всех экскурсий, остановки открытой ----------
+// Панель открыта, экскурсия не выбрана — значки всех экскурсий у их региона (как в travel-earth: значок группы,
+// рядом название; ROADMAP «значки всех экскурсий на карте»), щелчок — экскурсия. Открыта — только её остановки
 let openTour = null, selected = 0;
 const font = (map) => map.getStyle().layers.find((l) => l.type === "symbol" && Array.isArray(l.layout?.["text-font"]))?.layout["text-font"] || ["Noto Sans Regular"];
+const homeOf = (t) => t.point || t.cityPoint || null;
+const markKey = (t) => groupOf(t) || "pin";
 function data() {
   const t = openTour, features = [];
+  if (!t && isOpen("tours")) {
+    // экскурсии в одном месте (две на Азорах) — по кругу на 20 px, чтобы обе были видны и нажимались
+    const same = new Map();
+    for (const x of tours.values()) {
+      const p = homeOf(x);
+      if (!p) continue;
+      const k = same.get(p.join()) || 0;
+      same.set(p.join(), k + 1);
+      features.push({ type: "Feature", geometry: { type: "Point", coordinates: p },
+        properties: { kind: "mark", tour: x.id, title: x.title, icon: `tour-mark-${markKey(x)}`, off: k ? [Math.round(10 * Math.cos(k * 2.1)), Math.round(10 * Math.sin(k * 2.1))] : [0, 0] } });
+    }
+  }
   if (t) {
     const stops = t.sections.filter((s) => s.n && s.point);
     if (t.route && stops.length > 1) features.push({ type: "Feature", geometry: { type: "LineString", coordinates: stops.map((s) => s.point) }, properties: { kind: "route" } });
@@ -231,9 +247,26 @@ function data() {
   }
   return { type: "FeatureCollection", features };
 }
+// значок группы — красный, с тонким белым кантом (правило значков Atlas)
+function markImage(d) {
+  const c = Object.assign(document.createElement("canvas"), { width: 64, height: 64 }).getContext("2d");
+  c.translate(6, 6);
+  c.scale(52 / 24, 52 / 24);
+  const path = new Path2D(d);
+  c.lineWidth = 2.4;
+  c.lineJoin = "round";
+  c.strokeStyle = "#fff";
+  c.stroke(path);
+  c.fillStyle = COLOR;
+  c.fill(path);
+  return c.getImageData(0, 0, 64, 64);
+}
 function ensureLayers() {
   const map = ctx?.map;
   if (!map || map.getSource("tour")) return;
+  for (const [k, d] of [["pin", PIN_D], ...Object.entries(GROUPS).map(([id, g]) => [id, g.d])]) {
+    if (!map.hasImage(`tour-mark-${k}`)) map.addImage(`tour-mark-${k}`, markImage(d), { pixelRatio: 2 });
+  }
   map.addSource("tour", { type: "geojson", data: data() });
   map.addLayer({ id: "tour-route", type: "line", source: "tour", filter: ["==", ["get", "kind"], "route"],
     paint: { "line-color": COLOR, "line-width": 2.5, "line-dasharray": [2, 2], "line-opacity": 0.85 } });
@@ -244,7 +277,30 @@ function ensureLayers() {
   map.addLayer({ id: "tour-num", type: "symbol", source: "tour", filter: ["==", ["get", "kind"], "stop"],
     layout: { "text-field": ["to-string", ["get", "n"]], "text-font": font(map), "text-size": 13, "text-allow-overlap": true, "text-ignore-placement": true },
     paint: { "text-color": "#fff" } });
-  claimLayers("tour-stops", "tour-num");
+  map.addLayer({ id: "tour-marks", type: "symbol", source: "tour", filter: ["==", ["get", "kind"], "mark"],
+    layout: { "icon-image": ["get", "icon"], "icon-offset": ["get", "off"], "icon-allow-overlap": true, "icon-ignore-placement": true,
+      "text-field": ["get", "title"], "text-font": font(map), "text-size": 12, "text-anchor": "left", "text-offset": [1.3, 0], "text-optional": true, "text-max-width": 12 },
+    paint: { "text-color": COLOR, "text-halo-color": "rgba(255,255,255,0.9)", "text-halo-width": 1.5 } });
+  claimLayers("tour-stops", "tour-num", "tour-marks");
+}
+
+// места регионов всех экскурсий — по одному, в очереди Nominatim; страна списка — первой. Открыли экскурсию —
+// поиск стоит, её остановки не ждут
+let marking = null;
+function findHomes() {
+  marking ??= (async () => {
+    await load();
+    const todo = [...tours.values()].filter((t) => (t.region && t.point === undefined) || (!t.region && t.city && t.cityPoint === undefined))
+      .sort((a, b) => (countryOf(b) === currentCountry) - (countryOf(a) === currentCountry));
+    for (const t of todo) {
+      if (!isOpen("tours")) break;
+      while (openTour && isOpen("tours")) await wait(1000);
+      if (t.region && t.point === undefined) t.point = await geocode(t.region).catch(() => null);
+      else if (t.city && t.cityPoint === undefined) t.cityPoint = await geocode([t.city, t.country].filter(Boolean).join(", ")).catch(() => null);
+      if (!openTour) drawTour();
+    }
+  })().finally(() => { marking = null; });
+  return marking;
 }
 function drawTour() {
   if (!ctx) return;
@@ -607,6 +663,8 @@ function openCountry(country, c) {
   if (c) ctx = c;
   renderList(country);
   panel.open();
+  drawTour();
+  findHomes();
   setSearchMode(MODE);
   emit("module", { id: "content/tours", on: true });
 }
@@ -614,6 +672,7 @@ function openCountry(country, c) {
 panel.onClose(() => {
   stopPlay();
   closeTourMap();
+  drawTour();
   currentCountry = null;
   if (searchMode() === MODE) setSearchMode(null);
   emit("module", { id: "content/tours", on: false });
@@ -625,8 +684,9 @@ function wire() {
   wired = true;
   const map = ctx.map;
   // смена карты сбрасывает слои — поставить заново
-  map.on("style.load", () => openTour && drawTour());
+  map.on("style.load", () => (openTour || isOpen("tours")) && drawTour());
   map.on("click", "tour-stops", (e) => selectStop(e.features[0].properties.n, false));
+  map.on("click", "tour-marks", (e) => { const t = tours.get(e.features[0].properties.tour); if (t) { currentCountry = countryOf(t); openTourById(t.id); } });
 }
 
 register({
@@ -656,7 +716,7 @@ register({
   // для проверки
   stats: () => ({ tours: tours.size, countries: countries().length, open: openTour?.title || null, country: currentCountry,
     stops: openTour ? openTour.sections.filter((s) => s.n).length : 0, found: openTour ? openTour.sections.filter((s) => s.point).length : 0,
-    playing: play ? play.i : null, selected }),
+    playing: play ? play.i : null, selected, marks: data().features.filter((f) => f.properties.kind === "mark").length }),
   // для проверки: открыть экскурсию по названию
   openByTitle: (title) => { const t = [...tours.values()].find((x) => x.title.includes(title)); if (t) { openCountry(countryOf(t)); openTourById(t.id); } return !!t; },
 });
