@@ -27,9 +27,13 @@ let box = null, rose = null, follow = null;
 // сенсорный экран — как у ленты снимков (touchUI): без наведения мышью, с касаниями или узкий (телефон, планшет,
 // магнитола); на компьютере событий наклона всё равно нет
 const touch = () => matchMedia("(hover: none)").matches || navigator.maxTouchPoints > 0 || innerWidth <= 600;
-const FLAT = 15, MAX = 15; // до FLAT° наклона телефона роза плоская; вертикальный телефон — роза под MAX°
+// Грегори 2026-12-02, после 1.25 («реакция очень слабая и только в 3D; осталась привязка к наклону 3D-карты»):
+// роза — как диск, лежащий на столе: насколько подняли телефон, на столько она и ложится (минус FLAT), у
+// вертикального телефона видна под 15° к взгляду (наклон 75°); до FLAT° — плоская. Наклон карты на телефоне
+// розу не трогает — только телефон; на компьютере, как раньше, роза ложится с картой
+const FLAT = 15, MAX = 75;
 let want = 0, lean = 0, raf = 0, lastT = 0;
-const leanOf = (t) => (t <= FLAT ? 0 : ((Math.min(90, t) - FLAT) / (90 - FLAT)) * MAX);
+const leanOf = (t) => Math.max(0, Math.min(MAX, t - FLAT));
 const glide = () => {
   raf = 0;
   // плавно, без дрожи датчика: догоняет за ~0,5 с при любой частоте кадров
@@ -83,8 +87,9 @@ register({
     const c = map.getContainer();
     c.insertBefore(box, c.querySelector(".maplibregl-control-container"));
     want = lean = lastT = 0;
+    const phone = touch();
     follow = () => {
-      const x = Math.min(80, map.getPitch() + lean);
+      const x = phone ? lean : map.getPitch();
       rose.style.transform = `rotateX(${Math.round(x * 10) / 10}deg) rotate(${-map.getBearing()}deg)`;
     };
     map.on("move", follow);
