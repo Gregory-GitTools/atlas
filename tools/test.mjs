@@ -193,10 +193,11 @@ try {
   await goTo(59.437, 24.745);
   await run(`window.confirm = () => true; document.querySelector(".geo-btn").click(); true`);
   await sleep(2500);
-  const n2 = await nav();
-  const z100 = Math.round(Math.log2((100 * 40075016.686 * Math.cos((59.437 * Math.PI) / 180)) / (512 * 100)) * 10) / 10;
+  const n2 = await nav(`, scale: document.querySelector(".maplibregl-ctrl-scale").textContent`);
+  // шкала — «100 м» (Грегори 2026-12-02: «сделай первый зум 100 м»; ровно 100 м на 100 точек она показывала «50 м»)
+  const z100 = Math.round(Math.log2((100 * 40075016.686 * Math.cos((59.437 * Math.PI) / 180)) / (512 * 140)) * 10) / 10;
   check("навигация: при начале — 3D, я внизу, шкала 100 м, кнопка «Навигация»",
-    n2.follow && n2.mode === "3d" && Math.abs(n2.zoom - z100) <= 0.1 && n2.pitch >= 55 && Math.abs(n2.me.x) <= 3 && Math.abs(n2.me.y - VH / 4) <= 8 && /^Навигация/.test(n2.title), JSON.stringify(n2));
+    n2.follow && n2.mode === "3d" && Math.abs(n2.zoom - z100) <= 0.1 && /^100\s*м$/.test(n2.scale) && n2.pitch >= 55 && Math.abs(n2.me.x) <= 3 && Math.abs(n2.me.y - VH / 4) <= 8 && /^Навигация/.test(n2.title), JSON.stringify(n2));
   await run(`atlas.map.jumpTo({ zoom: 14.3 }); true`); // дальше — масштаб прежний
   await goTo(59.437, 24.7455);
   await sleep(2500);
@@ -217,6 +218,19 @@ try {
   await sleep(1500);
   const backHome = await nav();
   check("навигация: сдвинул карту — сама не возвращается, кнопка «Навигация» — ко мне", away === false && !stay.follow && Math.abs(stay.me.x) > 100 && backHome.follow && Math.abs(backHome.me.x) <= 3, JSON.stringify({ away, stay, backHome }));
+  // Грегори 2026-12-02: «сдвиг в режиме навигации должен отпускать точку привязки… в любом режиме»; найденное
+  // лупой — тоже: открыта карточка или строка поиска (карта стоит) — сдвинул, закрыли — ко мне не прыгает;
+  // найденное поиском мест — карта на нём, навигация не тянет обратно
+  const heldNav = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), ev = await import("./core/events.js");
+    ev.emit("nav-hold", { hold: true }); await wait(100);
+    atlas.map.fire("dragstart", { originalEvent: new MouseEvent("mousedown") }); atlas.map.panBy([200, 0], { duration: 0 });
+    ev.emit("nav-hold", { hold: false }); await wait(1500);
+    const r = { afterHold: atlas.geo.state().follow, x: atlas.map.project([24.7455, 59.4376]).x - innerWidth / 2 };
+    document.querySelector(".geo-btn").click(); await wait(1500); r.back = atlas.geo.state().follow;
+    ev.emit("nav-look"); r.look = atlas.geo.state().follow;
+    document.querySelector(".geo-btn").click(); await wait(1500); return r; })()`);
+  check("навигация: сдвиг при открытой карточке или поиске отпускает карту, после закрытия — не прыгает ко мне; найденное — тоже",
+    heldNav.afterHold === false && Math.abs(heldNav.x) > 100 && heldNav.back && heldNav.look === false, JSON.stringify(heldNav));
   // выровнял карту рукой — 2D, карта за мной не перестаёт ходить, «Позиция» — «свой» (запомнен), я в центре
   await run(`atlas.map.fire("pitchstart", { originalEvent: new MouseEvent("mousedown") }); atlas.map.jumpTo({ pitch: 0 }); true`);
   const flat = await run(`({ ...atlas.geo.state() })`);
@@ -502,7 +516,10 @@ try {
   // кнопка «Навигация» в барабане поиска светится, пока навигация включена; выключили — путь убран, точка осталась
   const wheelNav = `document.querySelector('.wheel-content .layers-circle[data-key="content/navigation"]')`;
   const lit = await run(`({ on: ${wheelNav}?.classList.contains("on"), nav: ${navStats}.navOn })`);
-  await run(`window.confirm = () => true; document.querySelector(".geo-btn").click(); true`);
+  // найденное поиском отпустило карту (1.27) — первый щелчок «Навигации» сперва ко мне, второй выключает
+  await run(`window.confirm = () => true; if (!atlas.geo.state().follow) document.querySelector(".geo-btn").click(); true`);
+  await sleep(300);
+  await run(`document.querySelector(".geo-btn").click(); true`);
   await sleep(500);
   const off = await run(`({ ...atlas.route.state(), on: ${wheelNav}?.classList.contains("on"), nav: ${navStats}.navOn })`);
   check("навигация: кнопка в барабане светится, пока навигация включена; выключили — путь и точка сняты",
@@ -766,7 +783,7 @@ try {
   await run(`atlas.map.jumpTo({ center: ${JSON.stringify(view0.center)}, zoom: ${view0.zoom}, pitch: 0, bearing: 0 }); true`);
   await shot("00-start");
 
-  const mods = await run(`atlas.modules().map((m) => ({ id: m.id, kind: m.kind, title: m.title }))`);
+  const mods = await run(`atlas.modules().map((m) => ({ id: m.id, kind: m.kind, title: m.title, sends: !!m.sends }))`);
   check("модули зарегистрированы", mods.length > 0, `${mods.length}`);
   for (const [i, m] of mods.entries()) {
     const on = await run(`atlas.toggle(${JSON.stringify(m.id)}, true)`);
@@ -777,7 +794,8 @@ try {
   }
 
   // режим «без сети»: модуль, обращающийся в интернет, выключается и не включается; после — снова можно
-  const netMod = mods.find((m) => m.kind === "layer");
+  // модуль, который ходит в сеть (sends): модули грузятся вразнобой, первым слоем бывал «Компас» — он без сети
+  const netMod = mods.find((m) => m.kind === "layer" && m.sends);
   if (netMod) {
     const id = JSON.stringify(netMod.id);
     const offline = await run(`(async () => { const m = await import("./core/modules.js"); await atlas.toggle(${id}, true);

@@ -324,6 +324,8 @@ export function initSearch({ map, maplibregl }) {
     marker = new maplibregl.Marker({ color: "#e53935" }).setLngLat(lngLat)
       .setPopup(track(new maplibregl.Popup({ offset: 30, maxWidth: "280px" }).setDOMContent(withWeather(content, lngLat, title)))).addTo(map);
     const [s, n, w, e] = r.boundingbox.map(Number); // boundingbox: юг, север, запад, восток
+    // найденное — смотрим на него: навигация (если включена) не тянет карту обратно ко мне (Грегори 2026-12-02)
+    emit("nav-look");
     map.fitBounds([[w, s], [e, n]], { padding: 80, maxZoom: 16, duration: 2500 });
     emit("place", { lngLat, title, address: r.display_name });
   };

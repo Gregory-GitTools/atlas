@@ -181,7 +181,9 @@ export function addGeolocate(map, maplibregl, status) {
     // 2026-12-01: «зуммирование при включении геолокации как при включении трекера… до 50 м разовое, только при
     // старте»); навигация только что включилась — ещё и 3D, я внизу, как было
     if (wantM) {
-      const zoom = zoomFor(wantM, position[1]);
+      // шкала внизу берёт круглое число не больше 100 точек: ровно 100 м на 100 точек она показывала «50 м»
+      // (Грегори 2026-12-02: «сделай первый зум 100 м») — берём с запасом, середину между 100 и 200
+      const zoom = zoomFor(wantM * 1.4, position[1]);
       const tilt = first ? { pitch: TILT } : {}; // на 100 м наклон можно всегда
       wantM = null; enter = false; first = false;
       map.flyTo({ center: position, zoom, ...tilt, offset: [0, low() || tilt.pitch ? Math.round(innerHeight * NAV_LOW) : 0], duration: 1500 }, { navFollow: true });
@@ -360,8 +362,11 @@ export function addGeolocate(map, maplibregl, status) {
   // сдвинул, повернул или наклонил карту рукой — она больше не бегает за мной и сама не возвращается
   // (Грегори 2026-11-10: автоматическое возвращение спорило со щелчками по точкам маршрута); ко мне —
   // кнопкой «Навигация» или закрыв карточку пути
+  // и при открытой карточке пути, списке точек или строке поиска (hold) — иначе, когда они закрывались, карта
+  // прыгала обратно ко мне (Грегори 2026-12-02: «сдвиг в режиме навигации должен отпускать точку привязки, не
+  // выключая навигацию, в любом режиме»)
   const userMove = (e) => {
-    if (!e.originalEvent || watch === null || hold) return;
+    if (!e.originalEvent || watch === null) return;
     if (e.originalEvent.touches?.length > 1) return; // два пальца — масштаб и наклон, не сдвиг
     if (follow) { follow = false; update(); }
   };
@@ -391,8 +396,8 @@ export function addGeolocate(map, maplibregl, status) {
     if (hold === !!h) return;
     hold = !!h;
     clearTimeout(back); back = null;
-    // карточку закрыли — сразу ко мне
-    if (!hold && watch !== null) { follow = true; update(); center(); }
+    // карточку закрыли — сразу ко мне, если карту за это время не сдвигали рукой и не смотрели на найденное
+    if (!hold && watch !== null && follow) { update(); center(); }
   }, { replay: false });
   // сменили режим компаса — я в центре или внизу; ждём, пока компас докрутит карту
   modeWatchers.add(() => {
