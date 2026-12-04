@@ -598,13 +598,20 @@ slidesBox.querySelector(".tr-slides-close").addEventListener("click", () => { sl
 document.body.append(slidesBox);
 const slideCache = new Map();
 let slideTimer = 0, slidesOff = false, slideToken = 0;
+// свои снимки ближе 1 км — у «Моих альбомов» (photos-near-wanted); нет ответа за 4 с — без них
+const myNear = (point) => new Promise((reply) => {
+  emit("photos-near-wanted", { point, radius: 1000, max: 6, ctx, reply });
+  setTimeout(() => reply([]), 4000);
+});
 async function slidesAt(point) {
   const key = point.map((v) => v.toFixed(4)).join(",");
   if (slideCache.has(key)) return slideCache.get(key);
+  // сначала свои снимки рядом (Грегори: ROADMAP «свои снимки в слайд-шоу аудиогида»), потом Commons до 10
+  const mine = await myNear(point).catch(() => []);
   const api = (params) => fetch(`https://commons.wikimedia.org/w/api.php?${new URLSearchParams({ action: "query", format: "json", formatversion: 2, origin: "*", ...params })}`,
     { signal: AbortSignal.timeout(15000) }).then((r) => r.json());
   const found = ((await api({ list: "geosearch", gscoord: `${point[1]}|${point[0]}`, gsradius: 1000, gsnamespace: 6, gslimit: 40 })).query?.geosearch || [])
-    .filter((g) => /\.(jpe?g|webp)$/i.test(g.title)).slice(0, 10);
+    .filter((g) => /\.(jpe?g|webp)$/i.test(g.title)).slice(0, Math.max(0, 10 - mine.length));
   let slides = [];
   if (found.length) {
     const pages = (await api({ pageids: found.map((g) => g.pageid).join("|"), prop: "imageinfo", iiprop: "url|extmetadata", iiurlwidth: 500,
@@ -613,9 +620,11 @@ async function slidesAt(point) {
     slides = found.map((g) => pages.find((p) => p.pageid === g.pageid)?.imageinfo?.[0]).filter((ii) => ii?.thumburl)
       .map((ii) => ({ url: ii.thumburl, caption: [text(ii.extmetadata?.Artist?.value), text(ii.extmetadata?.LicenseShortName?.value), "Wikimedia Commons"].filter(Boolean).join(" · ") }));
   }
+  slides = [...mine, ...slides];
   slideCache.set(key, slides);
   return slides;
 }
+export const tourSlides = (point) => slidesAt(point); // для проверки
 async function showSlides(point) {
   clearInterval(slideTimer);
   if (slidesOff) return;
@@ -625,13 +634,16 @@ async function showSlides(point) {
   if (!slides.length) { slidesBox.hidden = true; return; }
   const [a, b] = slidesBox.querySelectorAll("img");
   let i = 0, front = a;
-  const show = () => {
+  const show = async () => {
     const s = slides[i % slides.length];
     const back = front === a ? b : a;
-    back.onload = () => { back.classList.add("on"); front.classList.remove("on"); front = back; };
-    back.src = s.url;
-    slidesBox.querySelector(".tr-slides-cap").textContent = s.caption;
     i++;
+    // свой снимок — картинку даёт «Мои альбомы» по одной, когда нужна (файл с диска)
+    const url = typeof s.url === "function" ? (s.src ||= await s.url().catch(() => "")) : s.url;
+    if (token !== slideToken || !url) return;
+    back.onload = () => { back.classList.add("on"); front.classList.remove("on"); front = back; };
+    back.src = url;
+    slidesBox.querySelector(".tr-slides-cap").textContent = s.caption;
   };
   slidesBox.hidden = false;
   show();

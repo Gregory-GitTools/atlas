@@ -1446,6 +1446,18 @@ on("album-tracks-wanted", ({ ctx: c }) => { ctx = c; wire(); load(c).catch(() =>
 // трека — снимки его альбома (у дня поездки и «Снимков поездки» — всей поездки) и уже прочитанные снимки
 // всех альбомов. Время снимка — «как на часах камеры» (wall: часы как будто в UTC); где известен пояс
 // (tz из EXIF) или это ролик (в нём время точное) — сразу точное (at). Ответ — reply(список)
+// свои снимки рядом с точкой — для слайд-шоу аудиогида экскурсий (ROADMAP «свои снимки в слайд-шоу», как в travel-earth:
+// сначала свои снимки ближе 1 км, потом Commons): только снимки с местом, ближние первыми, без «Избранного» (копии)
+on("photos-near-wanted", async ({ point, radius = 1000, max = 6, ctx: c, reply }) => {
+  ctx = c;
+  wire();
+  await load(c).catch(() => {});
+  const r = Math.PI / 180, m = (p) => Math.hypot((p.rec.lon - point[0]) * Math.cos(point[1] * r), p.rec.lat - point[1]) * r * 6371000;
+  const list = [...photos.values()].filter((p) => !p.video && p.rec?.lat != null && p.album.title !== "Избранное")
+    .map((p) => [p, m(p)]).filter(([, d]) => d <= radius).sort((x, y) => x[1] - y[1]).slice(0, max).map(([p]) => p);
+  reply(list.map((p) => ({ id: p.id, url: () => fullOf(p, p.id), caption: [p.album.title, photoDate(p)].filter(Boolean).join(" · "), mine: true })));
+}, { replay: false });
+
 on("track-photos-wanted", async ({ albumId, from, to, ctx: c, reply }) => {
   ctx = c;
   wire();

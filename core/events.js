@@ -33,6 +33,7 @@
 //   kite-favorites — ключи «Моих спотов» (content/spots.js) · kite-favorite-set — отметить/снять { spot, on }
 //   kite-spot-open — показать спот из «Моих спотов»: карта к нему и его окно { key, kind, lon, lat, ctx }
 //   search-show — показать строку поиска и барабан разделов (окно раздела открыли не из барабана)
+//   photos-near-wanted — свои снимки рядом { point, radius, max, ctx, reply([{ id, url(), caption, mine }]) } — слайд-шоу аудиогида (отвечают «Мои альбомы»)
 //   search-pin-clear — снять с карты найденное место (крестик «Поиска» в барабане; навигацию выключили — само)
 //   search-hide — спрятать их («Закрыть» в шапке истории — как лупа)
 //   trip-prepare — «Скачать район» собирает своё у модулей { box, country, tasks, stopped }: модуль кладёт в

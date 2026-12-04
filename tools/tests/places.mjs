@@ -291,6 +291,15 @@ export default async function ({ back, check, clickAt, closeLayers, exitMode, fa
     await sleep(800);
     check("экскурсии: аудиогид запускается", (await run(`${ts}.playing`)) === -1 && /Вступление/.test(await run(`document.querySelector(".pb-player-label").textContent`)));
     await run(`document.querySelector(".pb-player .pb-btn:nth-child(4)").click(); true`);
+    // слайд-шоу аудиогида: сначала свои снимки рядом (от «Моих альбомов», photos-near-wanted), потом Commons; «Мои альбомы» отвечают
+    // и без снимков рядом — пустым списком (точка в океане)
+    const mySlides = await run(`(async () => { const ev = await import("./core/events.js"), t = await import("./content/tours.js");
+      const empty = await new Promise((r) => { ev.emit("photos-near-wanted", { point: [-30, 0], ctx: atlas.ctx, reply: r }); setTimeout(() => r("нет ответа"), 8000); });
+      const off = ev.on("photos-near-wanted", ({ reply }) => reply([{ id: "x", url: async () => "icons/te-192.png", caption: "Мой альбом · 01.01.2024", mine: true }]), { replay: false });
+      const s = await t.tourSlides([24.7453, 59.4372]); off();
+      return { empty: Array.isArray(empty) ? empty.length : empty, first: s[0]?.caption, mine: !!s[0]?.mine, url: await s[0]?.url?.(), n: s.length }; })()`);
+    check("экскурсии: слайд-шоу аудиогида — сначала свои снимки рядом, потом Commons",
+      mySlides.empty === 0 && mySlides.mine && mySlides.first === "Мой альбом · 01.01.2024" && mySlides.url === "icons/te-192.png" && mySlides.n >= 1, JSON.stringify(mySlides));
     // поиск экскурсии из строки поиска
     const found = await run(`(async () => { const i = document.querySelector(".search-box input"); i.value = "Будапешт"; i.dispatchEvent(new Event("input"));
       await new Promise((r) => setTimeout(r, 200)); return [...document.querySelectorAll(".tr-row-title")].map((r) => r.textContent); })()`);
