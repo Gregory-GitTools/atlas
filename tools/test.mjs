@@ -1283,6 +1283,8 @@ try {
 
   await (await import("./tests/layers.mjs")).default({ CAR, PHONE, W, back, basemaps, check, clickAt, closeLayers, dark, exitMode, far, globe, idle, itemFor, items, left, lit, mods, nav, near, none, off, openLayers, picked, run, send, settingsToggle, shot, sleep, start, top, url, view, want });
 
+  // общий интерфейс (барабаны, раскладка, настройки) — при --only только по слову core/ui: проверка раздела его не гоняет
+  if (want("core/ui")) {
   await run(`document.querySelector('[data-panel=settings]') ? true : false`).then((has) => check("панель «settings» есть", has));
   // «Слои»: столбик разделов (Места, Тропы, Дороги, Рельеф, Погода, Пляжи и сёрфинг), подменю у кружка
   await run(`atlas.toggle("layers/railways", true).then(() => true)`);
@@ -1595,6 +1597,7 @@ try {
   check("раскладка: ⓘ и шкала в линию с нижней кнопкой слева (компас)", Math.abs(lay.info - lay.gear) <= 2 && Math.abs(lay.scale - lay.gear) <= 2, JSON.stringify(lay));
   check("раскладка: открыт поиск — на кнопке справа вверху лупа, крупно и по центру", lay.logo);
   check("раскладка: верх открытого барабана — под его кнопкой", !!lay.wheelTop && Math.abs(lay.wheelTop - lay.toggleBottom - 10) <= 1, JSON.stringify(lay));
+  } // конец «core/ui»
 } catch (err) {
   errors.push("проверка прервалась: " + err.message);
 }
