@@ -4,14 +4,20 @@
 // открылась без сети. Всё лежит в Cache Storage «atlas-trip»; отдаёт сервис-воркер (sw.js): скачанная
 // плитка берётся с устройства и в сети (роуминг дорогой), стиль и описание карты — сначала из сети.
 // Спутник (Esri), CARTO и тропы Waymarked не скачиваются: их условия не разрешают хранить плитки.
-// Вместе с картой — тексты всех экскурсий и разговорников (около 1 МБ) и места остановок экскурсий страны
+// Вместе с картой — тексты экскурсий и разговорников (около 1 МБ) и места остановок экскурсий страны
 // района (их находит content/tours.js по событию trip-prepare): копии записей хранилища — «trip/<ключ>»,
 // их не стирает «Очистить историю просмотра». Пакеты: список в настройках ("trips"), ключи каждого — в IndexedDB ("trip/<id>"); удаление пакета не
-// трогает плитки, нужные другому пакету
+// трогает плитки, нужные другому пакету.
+// Состав — то, что включено в момент скачивания (Грегори, 2026-12-04: «этим мы задаём объём на каждый случай»):
+// карта — выбранная, высоты — если включены тени или горизонтали, спуски — если включены, снимки слайд-шоу
+// экскурсий — если включено «Фото» (обычно не нужны: «в 90 % случаев фото без сети не потребуются»); экскурсии и
+// разговорники — флажки в настройках ("trip.tours", "trip.phrases"). Новый район, задевающий уже скачанные,
+// заменяет их: после вопроса старые пакеты удаляются целиком — «хочу изменить представление данных»
 import * as settings from "./settings.js";
 import { cacheGet, cacheSet, cacheDelete, persist, keepForTrip } from "./storage.js";
 import { repoFiles, repoText } from "./repo.js";
 import { emit, current } from "./events.js";
+import { modules } from "./modules.js";
 
 export const TRIP_CACHE = "atlas-trip";
 const APP_CACHE = "atlas-app"; // тот же, что в sw.js
@@ -27,6 +33,13 @@ const RANGES = ["0-255", "256-511", "512-767", "768-1023", "1024-1279", "8192-84
 export const tileKey = (u) => u.replace(/^(https:\/\/tiles\.openfreemap\.org\/planet)\/[^/]+\/(\d+\/\d+\/\d+\.pbf)$/, "$1/_/$2");
 
 export const trips = () => settings.get("trips", []);
+// флажки состава пакета: экскурсии (места остановок и снимки слайд-шоу) и разговорники; по умолчанию — да
+export const tripWants = () => ({ tours: settings.get("trip.tours") ?? true, phrases: settings.get("trip.phrases") ?? true,
+  photos: modules().some((m) => m.group === "photo" && m.active) });
+// район будущего пакета: видимое на карте или прямоугольник вокруг маршрута
+export const areaBox = (map, line = null) => (line ? lineBox(line) : viewBox(map));
+// уже скачанные пакеты, которые задевает район box — их заменит новый
+export const overlaps = (box) => trips().filter((t) => t.box && t.box[0] < box[2] && box[0] < t.box[2] && t.box[1] < box[3] && box[1] < t.box[3]);
 
 // плитки, покрывающие район, на зуме z
 const tileRange = ([w, s, e, n], z) => {
@@ -167,21 +180,21 @@ export const downloading = () => job && { done: job.done, total: job.total, phas
 
 // экскурсии и разговорники: тексты всех (повторно не качаются — помнятся по хэшу) и места остановок
 // экскурсий страны района; вернуть ключи записей хранилища, которые сохранены копией у поездки
-async function texts(box, country) {
+async function texts(box, country, want) {
   const keys = ["repo/tree"];
-  const files = [...(await repoFiles("Экскурсии").catch(() => [])), ...(await repoFiles("Языки").catch(() => []))].filter((f) => /\.(md|txt)$/i.test(f.name));
+  const files = [...(want.tours ? await repoFiles("Экскурсии").catch(() => []) : []), ...(want.phrases ? await repoFiles("Языки").catch(() => []) : [])].filter((f) => /\.(md|txt)$/i.test(f.name));
   await Promise.all(files.map((f) => repoText(f).then(() => keys.push(`repo/text/${f.sha}`)).catch(() => {})));
-  const ev = { box, country, tasks: [], stopped: false };
+  const ev = { box, country, tours: want.tours, photos: want.photos, tasks: [], stopped: false };
   job.ev = ev;
   emit("trip-prepare", ev);
   let tours = 0, slides = 0;
-  const urls = []; // картинки, что модули просят положить в кэш поездки (снимки слайд-шоу экскурсий)
+  const urls = [], parts = []; // картинки, что модули просят положить в кэш поездки (снимки слайд-шоу экскурсий)
   for (const r of await Promise.allSettled(ev.tasks)) if (r.status === "fulfilled" && r.value) {
-    keys.push(...r.value.keys); tours += r.value.tours || 0; slides += r.value.slides || 0; urls.push(...(r.value.urls || []));
+    keys.push(...r.value.keys); tours += r.value.tours || 0; slides += r.value.slides || 0; urls.push(...(r.value.urls || [])); if (r.value.part) parts.push(r.value.part);
   }
   const kept = [];
   for (const k of keys) if (await keepForTrip(k).catch(() => false)) kept.push(k);
-  return { kept, files: files.length, tours, slides, urls };
+  return { kept, files: files.length, tours, slides, urls, parts };
 }
 
 // выбранный свой голос (Piper) — тоже на устройство, чтобы аудиогид читал им без сети; он общий для всех
@@ -199,21 +212,22 @@ async function tripVoice(onProgress) {
   return ok ? name : "";
 }
 
-// скачать видимый район (line — полосу вдоль маршрута); onProgress() — после каждой порции
-export async function downloadArea(map, onProgress, line = null) {
+// скачать видимый район (line — полосу вдоль маршрута); onProgress() — после каждой порции;
+// replace — пакеты, которые новый заменяет (удаляются, только когда новый скачан)
+export async function downloadArea(map, onProgress, line = null, replace = []) {
   if (job) return null;
   job = { done: 0, total: 0, stopped: false };
   try {
     await persist();
-    const box = line ? lineBox(line) : viewBox(map);
-    job.phase = "Готовлю экскурсии и разговорники";
+    const box = areaBox(map, line), want = tripWants();
+    job.phase = want.tours || want.phrases ? `Готовлю ${[want.tours && "экскурсии", want.phrases && "разговорники"].filter(Boolean).join(" и ")}` : "Готовлю карту";
     onProgress?.();
     // название маршрута — по его концам («Старт — Финиш»), страна — по финишу
     const pts = line && current("route")?.points;
     const [tiles, files, place] = await Promise.all([plan(map, { box, line }), appFiles(), placeName(map, line ? line[line.length - 1] : null)]);
     const title = line ? `Маршрут: ${pts?.length > 1 ? `${pts[0].title} — ${pts[pts.length - 1].title}` : place.title}` : place.title;
     const { country } = place;
-    const extra = await texts(box, country);
+    const extra = await texts(box, country, want);
     if (job.stopped) return null;
     job.phase = "";
     job.total = tiles.length + extra.urls.length + files.length;
@@ -247,8 +261,12 @@ export async function downloadArea(map, onProgress, line = null) {
     if (job.stopped) { await dropKeys(keys); return null; }
     const id = Date.now().toString(36);
     await cacheSet(`trip/${id}`, [...keys, ...extra.kept.map((k) => `idb:${k}`)]);
-    const item = { id, title, country, box, route: !!line, tiles: keys.length, bytes, failed, texts: extra.files, tours: extra.tours, slides: extra.slides, voice, saved: new Date().toISOString() };
+    // состав — для строки в списке: что вошло (карта, высоты, спуски, экскурсии, разговорники)
+    const dem = keys.some((k) => k.includes("elevation-tiles-prod")), style = currentBasemap();
+    const parts = [`карта «${style.name || style.title || "карта"}»`, dem && "высоты (тени, горизонтали)", ...extra.parts, want.tours && "экскурсии", extra.slides > 0 && "снимки экскурсий", want.phrases && "разговорники"].filter(Boolean);
+    const item = { id, title, country, box, route: !!line, tiles: keys.length, bytes, failed, texts: extra.files, tours: extra.tours, slides: extra.slides, voice, parts, saved: new Date().toISOString() };
     settings.set("trips", [...trips(), item]);
+    for (const old of replace) if (old.id !== id) await removeTrip(old.id);
     return item;
   } finally { job = null; onProgress?.(); }
 }

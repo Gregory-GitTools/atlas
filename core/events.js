@@ -36,8 +36,9 @@
 //   photos-near-wanted — свои снимки рядом { point, radius, max, ctx, reply([{ id, url(), caption, mine }]) } — слайд-шоу аудиогида (отвечают «Мои альбомы»)
 //   search-pin-clear — снять с карты найденное место (крестик «Поиска» в барабане; навигацию выключили — само)
 //   search-hide — спрятать их («Закрыть» в шапке истории — как лупа)
-//   trip-prepare — «Скачать район» собирает своё у модулей { box, country, tasks, stopped }: модуль кладёт в
-//                tasks обещание { keys } — ключи записей хранилища, которые поездка сохранит у себя (content/tours.js)
+//   trip-prepare — «Скачать район» собирает своё у модулей { box, country, tours, photos, stopped, tasks }: модуль кладёт в
+//                tasks обещание { keys, urls?, part? } — ключи записей хранилища, которые поездка сохранит у себя,
+//                картинки в кэш поездки, название вошедшего для списка (tours: false — экскурсии не нужны, photos: false — снимки не нужны: «Фото» выключено)
 
 const handlers = new Map();
 const last = new Map();

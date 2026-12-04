@@ -172,7 +172,7 @@ async function geocodeTour(t) {
 // «Скачать район» (core/offline.js): экскурсии страны района — места регионов, городов и остановок
 // находятся заранее, их записи (geo/…) поездка сохраняет у себя; без сети экскурсия стоит на карте
 let geoKeys = null;
-on("trip-prepare", (job) => job.tasks.push((async () => {
+on("trip-prepare", (job) => job.tours !== false && job.tasks.push((async () => {
   await load();
   const mine = [...tours.values()].filter((t) => countryOf(t).toLowerCase() === (job.country || "").toLowerCase());
   geoKeys = new Set();
@@ -189,7 +189,7 @@ on("trip-prepare", (job) => job.tasks.push((async () => {
     const [w, s, e, n] = job.box, keys = [...geoKeys], urls = [];
     const inBox = (p) => p && p[0] >= w && p[0] <= e && p[1] >= s && p[1] <= n;
     const points = [...new Map(mine.flatMap((t) => [t.point, ...t.sections.map((x) => x.point)]).filter(inBox).map((p) => [slideKey(p), p])).values()].slice(0, 80);
-    for (const p of points) {
+    for (const p of job.photos === false ? [] : points) {
       if (job.stopped) break;
       const list = await commonsAt(p).catch(() => null);
       if (!list) continue;

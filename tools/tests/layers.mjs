@@ -538,9 +538,12 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
       return { texts: t.texts, tours: t.tours, country: t.country, kept: idb.length, geo, survives: typeof after === "string" && after.length > 0, sub: [...document.querySelectorAll(".trip-list .set-item-sub")].map((e) => e.textContent).at(-1) }; })()`);
     check("без сети: экскурсии и разговорники — тексты у поездки, переживают очистку истории", tx.texts > 50 && tx.kept > 50 && tx.survives && tx.country === "Эстония", JSON.stringify(tx));
     check("без сети: экскурсии страны — места остановок найдены заранее", tx.tours === 0 || tx.geo > 0, JSON.stringify(tx));
+    const ph = await run(`(async () => { const m = await import("./core/modules.js"), t = (await import("./core/offline.js")).trips().at(-1);
+      return { photoOn: m.modules().some((x) => x.group === "photo" && x.active), slides: t.slides, parts: t.parts }; })()`);
+    check("скачать район: «Фото» выключено — снимков слайд-шоу нет", ph.photoOn || (ph.slides === 0 && !ph.parts.includes("снимки экскурсий")), JSON.stringify(ph));
     // снимки слайд-шоу экскурсий (ROADMAP): у остановок в районе — список Commons копией у поездки, картинки — в кэш поездки,
     // sw.js отдаёт их с устройства. Район побольше (весь Таллин), места остановок уже найдены при скачивании
-    const sl = await run(`(async () => { const ev = await import("./core/events.js"), job = { box: [24.55, 59.33, 24.95, 59.52], country: "Эстония", tasks: [], stopped: false };
+    const sl = await run(`(async () => { const ev = await import("./core/events.js"), job = { box: [24.55, 59.33, 24.95, 59.52], country: "Эстония", photos: true, tasks: [], stopped: false };
       ev.emit("trip-prepare", job); const res = (await Promise.all(job.tasks)).find((x) => x && "urls" in x) || {};
       const url = res.urls?.[0], cache = await caches.open("atlas-trip");
       if (url) await cache.put(url, new Response(new Blob(["проба"]), { headers: { "content-type": "image/jpeg" } }));
@@ -550,6 +553,19 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
       return { slides: res.slides, keys: (res.keys || []).filter((k) => k.startsWith("slides/")).length, url: !!url, served: served.slice(0, 10), diag }; })()`);
     check("без сети: снимки слайд-шоу экскурсий у остановок района — список у поездки, картинки с устройства",
       sl.slides > 0 && sl.keys > 0 && sl.url && sl.served === "проба", JSON.stringify(sl));
+    // состав по включённому (флажки экскурсий и разговорников) и замена: тот же район ещё раз — после вопроса
+    // старый пакет удаляется, остаётся один новый, без экскурсий и разговорников
+    const rp = await run(`(async () => { const o = await import("./core/offline.js"), st = await import("./core/settings.js");
+      const old = o.trips().at(-1), n = o.trips().length; let asked = "";
+      window.confirm = (q) => { asked = q; return true; };
+      for (const c of document.querySelectorAll(".trip-wants input")) { c.checked = false; c.dispatchEvent(new Event("change")); }
+      document.querySelector(".trip-dl").click();
+      for (let i = 0; i < 300 && (o.trips().at(-1)?.id === old.id || o.downloading()); i++) await new Promise((r) => setTimeout(r, 1000));
+      const t = o.trips().at(-1); st.set("trip.tours", null); st.set("trip.phrases", null);
+      return { n, now: o.trips().length, oldGone: !o.trips().some((x) => x.id === old.id), asked: asked.includes(old.title), tours: t.tours, texts: t.texts, parts: t.parts,
+        sub: [...document.querySelectorAll(".trip-list .set-item-sub")].map((e) => e.textContent).at(-1) }; })()`);
+    check("скачать район: состав — по включённому, тот же район заменяет старый пакет после вопроса",
+      rp.now === rp.n && rp.oldGone && rp.asked && rp.tours === 0 && rp.texts === 0 && rp.parts?.[0]?.startsWith("карта") && !rp.parts.includes("экскурсии") && rp.sub?.includes("карта «"), JSON.stringify(rp));
     await run(`atlas.map.jumpTo({ center: [10, 50], zoom: 5 }); new Promise((r) => setTimeout(() => r(true), 800))`);
     const big = await run(`({ off: document.querySelector(".trip-dl").disabled, why: document.querySelector(".trip-why").textContent, dim: +getComputedStyle(document.querySelector(".trip-dl")).opacity })`);
     check("без сети: большой район — кнопка неактивна и блёклая, сказано почему", big.off && big.dim < 0.6 && /приблизьте/i.test(big.why), JSON.stringify(big));

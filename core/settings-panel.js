@@ -4,7 +4,7 @@
 import { createPanel } from "./panel.js";
 import { on, emit } from "./events.js";
 import { modules, available, toggle, onRegister, isBlocked, setBlocked, offline, setOffline, isMobile } from "./modules.js";
-import { downloadArea, downloading, stopDownload, trips, removeTrip, fits, routeLine, routeFits, basemapOk } from "./offline.js";
+import { downloadArea, downloading, stopDownload, trips, removeTrip, fits, routeLine, routeFits, basemapOk, areaBox, overlaps, tripWants } from "./offline.js";
 import * as settings from "./settings.js";
 import { LANGUAGES, labelLanguage, setLabelLanguage } from "./labels.js";
 import { usage, models, removeModel, formatBytes, persist, viewCache, clearViewCache, storageParts } from "./storage.js";
@@ -139,8 +139,11 @@ export function initSettingsPanel(ctx) {
     const dlRoute = h("button", "text-btn trip-dl-route", "Скачать вдоль маршрута");
     const stop = h("button", "text-btn", "Остановить");
     const prog = h("span", "set-hint trip-prog"), why = h("p", "set-hint trip-why");
+    // район задевает уже скачанные — новый заменит их (с тем, что включено сейчас); спросить
     const start = async (line) => {
-      const done = downloadArea(ctx.map, tripState, line);
+      const old = overlaps(areaBox(ctx.map, line));
+      if (old.length && !confirm(`Этот район задевает уже скачанное: ${old.map((t) => `«${t.title}»`).join(", ")}. Скачать заново с тем, что включено сейчас? Старое удалится, когда новое скачается.`)) return;
+      const done = downloadArea(ctx.map, tripState, line, old);
       tripState();
       const item = await done.catch((err) => { ctx.status(`Не скачалось: ${err.message}`); return null; });
       if (item) ctx.status(`Скачано: ${item.title}, ${formatBytes(item.bytes)}`);
@@ -150,6 +153,16 @@ export function initSettingsPanel(ctx) {
     dlRoute.addEventListener("click", () => start(routeLine()));
     stop.addEventListener("click", () => stopDownload());
     row.append(dl, dlRoute, prog, stop);
+    // что войдёт кроме карты: флажки помнятся (по умолчанию — да)
+    const wants = h("div", "set-row trip-wants");
+    for (const [key, text, name] of [["trip.tours", "Экскурсии этой страны (снимки для слайд-шоу — если включено «Фото»)", "tours"], ["trip.phrases", "Разговорники", "phrases"]]) {
+      const lab = h("label", "set-switch");
+      const check = Object.assign(document.createElement("input"), { type: "checkbox", checked: tripWants()[name] });
+      check.dataset.key = key;
+      check.addEventListener("change", () => settings.set(key, check.checked ? null : false));
+      lab.append(check, document.createTextNode(text));
+      wants.append(lab);
+    }
     tripUi = { dl, dlRoute, stop, prog, why };
     tripState();
     const list = h("div", "set-list trip-list");
@@ -163,9 +176,9 @@ export function initSettingsPanel(ctx) {
       });
       del.addEventListener("click", async () => { del.disabled = true; await removeTrip(t.id); render(); });
       btns.append(show, del);
-      list.append(netRow(t.title, `${formatBytes(t.bytes)}${t.tours ? ` · экскурсий: ${t.tours}` : ""}${t.slides ? ` · снимков: ${t.slides}` : ""}${t.voice ? ` · голос «${t.voice}»` : ""} · ${new Date(t.saved).toLocaleDateString("ru")}`, btns));
+      list.append(netRow(t.title, `${formatBytes(t.bytes)}${t.parts ? ` · ${t.parts.join(", ")}` : ""}${t.tours ? ` · экскурсий: ${t.tours}` : ""}${t.slides ? ` · снимков: ${t.slides}` : ""}${t.voice ? ` · голос «${t.voice}»` : ""} · ${new Date(t.saved).toLocaleDateString("ru")}`, btns));
     }
-    box.append(row, why, list, h("p", "set-hint", "«Район на карте» — то, что видно на карте сейчас; «Вдоль маршрута» — полоса по 3 км в обе стороны от маршрута из «Навигации» (от старта до финиша). Скачивается карта до отдельных домов и тропинок, высоты — если включены тени или горизонтали, и сама программа. Вместе с ней — все экскурсии и разговорники, а у экскурсий этой страны — места остановок; выбран свой голос (ниже, «Голос») — и он. Без сети она откроется и покажет этот район; скачанное берётся с устройства и в сети, чтобы не тратить роуминг. А у экскурсий в этом районе — и снимки для слайд-шоу. Спутник, тропы, погода и поиск — только в сети."));
+    box.append(row, wants, why, list, h("p", "set-hint", "«Район на карте» — то, что видно на карте сейчас; «Вдоль маршрута» — полоса по 3 км в обе стороны от маршрута из «Навигации» (от старта до финиша). Скачивается то, что включено сейчас: выбранная карта до отдельных домов и тропинок (с местами — кафе, магазинами, остановками), высоты — если включены тени или горизонтали, горнолыжные спуски — если включены, и сама программа. Отмечены флажки — ещё экскурсии этой страны с местами остановок и разговорники; снимки для слайд-шоу у остановок в районе — только если включено «Фото» (обычно без сети они не нужны, а места занимают много); выбран свой голос (ниже, «Голос») — и он. Скачиваете район, который задевает уже скачанный, — старый заменится новым: так меняют состав, не плодя похожих пакетов. Без сети программа откроется и покажет этот район; скачанное берётся с устройства и в сети, чтобы не тратить роуминг. Спутник, тропы, погода и поиск — только в сети."));
     return box;
   }
 

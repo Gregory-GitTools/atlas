@@ -497,12 +497,12 @@ on("trip-prepare", (job) => {
     const [w, s, e, n] = job.box, keys = [];
     for (let x = Math.floor(w / SKI_CELL); x <= Math.floor(e / SKI_CELL) && keys.length < 60; x++) {
       for (let y = Math.floor(s / SKI_CELL); y <= Math.floor(n / SKI_CELL) && keys.length < 60; y++) {
-        if (job.stopped) return { keys };
+        if (job.stopped) return { keys, part: "горнолыжные спуски" };
         const box = [x * SKI_CELL, y * SKI_CELL, (x + 1) * SKI_CELL, (y + 1) * SKI_CELL].map((v) => +v.toFixed(3));
         if (await skiCell(box).then(() => true, () => false)) keys.push(skiKey(box));
       }
     }
-    return { keys };
+    return { keys, part: "горнолыжные спуски" };
   })());
 }, { replay: false });
 
