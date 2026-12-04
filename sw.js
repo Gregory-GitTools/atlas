@@ -46,6 +46,8 @@ self.addEventListener("fetch", (e) => {
     }));
     return;
   }
+  // снимки слайд-шоу экскурсий, скачанные с районом (core/offline.js), — с устройства, иначе из сети
+  if (/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(req.url)) { e.respondWith(fromTrip(req.url).then((hit) => hit || fetch(req))); return; }
   if (MAP_HOST.test(req.url)) {
     if (FIXED.test(url.pathname)) e.respondWith(fromTrip(req.url).then((hit) => hit || fetch(req)));
     else {

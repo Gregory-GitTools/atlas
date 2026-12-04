@@ -185,7 +185,18 @@ on("trip-prepare", (job) => job.tasks.push((async () => {
       for (const sec of t.sections) if (sec.place) sec.point = await geocode(sec.place, t.point, t.region, t.cityPoint).catch(() => null);
     }
     if (openTour) drawTour();
-    return { keys: [...geoKeys], tours: mine.length };
+    // снимки слайд-шоу у остановок в скачиваемом районе: список — копией у поездки, картинки — в кэш поездки (urls)
+    const [w, s, e, n] = job.box, keys = [...geoKeys], urls = [];
+    const inBox = (p) => p && p[0] >= w && p[0] <= e && p[1] >= s && p[1] <= n;
+    const points = [...new Map(mine.flatMap((t) => [t.point, ...t.sections.map((x) => x.point)]).filter(inBox).map((p) => [slideKey(p), p])).values()].slice(0, 80);
+    for (const p of points) {
+      if (job.stopped) break;
+      const list = await commonsAt(p).catch(() => null);
+      if (!list) continue;
+      keys.push(`slides/${slideKey(p)}`);
+      urls.push(...list.map((x) => x.url));
+    }
+    return { keys, urls, tours: mine.length, slides: urls.length };
   } finally { geoKeys = null; }
 })()), { replay: false });
 
@@ -603,15 +614,17 @@ const myNear = (point) => new Promise((reply) => {
   emit("photos-near-wanted", { point, radius: 1000, max: 6, ctx, reply });
   setTimeout(() => reply([]), 4000);
 });
-async function slidesAt(point) {
-  const key = point.map((v) => v.toFixed(4)).join(",");
-  if (slideCache.has(key)) return slideCache.get(key);
-  // сначала свои снимки рядом (Грегори: ROADMAP «свои снимки в слайд-шоу аудиогида»), потом Commons до 10
-  const mine = await myNear(point).catch(() => []);
+// снимки Commons в 1 км от точки — помнятся на устройстве (`slides/<точка>`): так их берёт и «Скачать район», чтобы
+// слайд-шоу шло без сети (ROADMAP «снимки слайд-шоу экскурсий»); сами картинки — в кэше поездки (sw.js)
+const slideKey = (point) => point.map((v) => v.toFixed(4)).join(",");
+async function commonsAt(point, max = 10) {
+  const key = `slides/${slideKey(point)}`;
+  const hit = await cacheGet(key).catch(() => null);
+  if (hit) return hit.slice(0, max);
   const api = (params) => fetch(`https://commons.wikimedia.org/w/api.php?${new URLSearchParams({ action: "query", format: "json", formatversion: 2, origin: "*", ...params })}`,
     { signal: AbortSignal.timeout(15000) }).then((r) => r.json());
   const found = ((await api({ list: "geosearch", gscoord: `${point[1]}|${point[0]}`, gsradius: 1000, gsnamespace: 6, gslimit: 40 })).query?.geosearch || [])
-    .filter((g) => /\.(jpe?g|webp)$/i.test(g.title)).slice(0, Math.max(0, 10 - mine.length));
+    .filter((g) => /\.(jpe?g|webp)$/i.test(g.title)).slice(0, 10);
   let slides = [];
   if (found.length) {
     const pages = (await api({ pageids: found.map((g) => g.pageid).join("|"), prop: "imageinfo", iiprop: "url|extmetadata", iiurlwidth: 500,
@@ -620,7 +633,15 @@ async function slidesAt(point) {
     slides = found.map((g) => pages.find((p) => p.pageid === g.pageid)?.imageinfo?.[0]).filter((ii) => ii?.thumburl)
       .map((ii) => ({ url: ii.thumburl, caption: [text(ii.extmetadata?.Artist?.value), text(ii.extmetadata?.LicenseShortName?.value), "Wikimedia Commons"].filter(Boolean).join(" · ") }));
   }
-  slides = [...mine, ...slides];
+  cacheSet(key, slides).catch(() => {});
+  return slides.slice(0, max);
+}
+async function slidesAt(point) {
+  const key = slideKey(point);
+  if (slideCache.has(key)) return slideCache.get(key);
+  // сначала свои снимки рядом (Грегори: ROADMAP «свои снимки в слайд-шоу аудиогида»), потом Commons, всего до 10
+  const mine = await myNear(point).catch(() => []);
+  const slides = [...mine, ...(await commonsAt(point, Math.max(0, 10 - mine.length)).catch(() => []))];
   slideCache.set(key, slides);
   return slides;
 }

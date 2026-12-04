@@ -538,6 +538,18 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
       return { texts: t.texts, tours: t.tours, country: t.country, kept: idb.length, geo, survives: typeof after === "string" && after.length > 0, sub: [...document.querySelectorAll(".trip-list .set-item-sub")].map((e) => e.textContent).at(-1) }; })()`);
     check("без сети: экскурсии и разговорники — тексты у поездки, переживают очистку истории", tx.texts > 50 && tx.kept > 50 && tx.survives && tx.country === "Эстония", JSON.stringify(tx));
     check("без сети: экскурсии страны — места остановок найдены заранее", tx.tours === 0 || tx.geo > 0, JSON.stringify(tx));
+    // снимки слайд-шоу экскурсий (ROADMAP): у остановок в районе — список Commons копией у поездки, картинки — в кэш поездки,
+    // sw.js отдаёт их с устройства. Район побольше (весь Таллин), места остановок уже найдены при скачивании
+    const sl = await run(`(async () => { const ev = await import("./core/events.js"), job = { box: [24.55, 59.33, 24.95, 59.52], country: "Эстония", tasks: [], stopped: false };
+      ev.emit("trip-prepare", job); const res = (await Promise.all(job.tasks)).find((x) => x && "urls" in x) || {};
+      const url = res.urls?.[0], cache = await caches.open("atlas-trip");
+      if (url) await cache.put(url, new Response(new Blob(["проба"]), { headers: { "content-type": "image/jpeg" } }));
+      const served = url ? await fetch(url).then((x) => x.text()).catch(() => "") : "";
+      const diag = { ctl: !!navigator.serviceWorker.controller, inCache: !!(url && await cache.match(url)), swNew: (await fetch("sw.js").then((x) => x.text())).includes("upload\.wikimedia"), u: url?.slice(0, 90) };
+      if (url) await cache.delete(url);
+      return { slides: res.slides, keys: (res.keys || []).filter((k) => k.startsWith("slides/")).length, url: !!url, served: served.slice(0, 10), diag }; })()`);
+    check("без сети: снимки слайд-шоу экскурсий у остановок района — список у поездки, картинки с устройства",
+      sl.slides > 0 && sl.keys > 0 && sl.url && sl.served === "проба", JSON.stringify(sl));
     await run(`atlas.map.jumpTo({ center: [10, 50], zoom: 5 }); new Promise((r) => setTimeout(() => r(true), 800))`);
     const big = await run(`({ off: document.querySelector(".trip-dl").disabled, why: document.querySelector(".trip-why").textContent, dim: +getComputedStyle(document.querySelector(".trip-dl")).opacity })`);
     check("без сети: большой район — кнопка неактивна и блёклая, сказано почему", big.off && big.dim < 0.6 && /приблизьте/i.test(big.why), JSON.stringify(big));

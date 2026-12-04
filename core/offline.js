@@ -174,11 +174,14 @@ async function texts(box, country) {
   const ev = { box, country, tasks: [], stopped: false };
   job.ev = ev;
   emit("trip-prepare", ev);
-  let tours = 0;
-  for (const r of await Promise.allSettled(ev.tasks)) if (r.status === "fulfilled" && r.value) { keys.push(...r.value.keys); tours += r.value.tours || 0; }
+  let tours = 0, slides = 0;
+  const urls = []; // картинки, что модули просят положить в кэш поездки (снимки слайд-шоу экскурсий)
+  for (const r of await Promise.allSettled(ev.tasks)) if (r.status === "fulfilled" && r.value) {
+    keys.push(...r.value.keys); tours += r.value.tours || 0; slides += r.value.slides || 0; urls.push(...(r.value.urls || []));
+  }
   const kept = [];
   for (const k of keys) if (await keepForTrip(k).catch(() => false)) kept.push(k);
-  return { kept, files: files.length, tours };
+  return { kept, files: files.length, tours, slides, urls };
 }
 
 // выбранный свой голос (Piper) — тоже на устройство, чтобы аудиогид читал им без сети; он общий для всех
@@ -213,7 +216,7 @@ export async function downloadArea(map, onProgress, line = null) {
     const extra = await texts(box, country);
     if (job.stopped) return null;
     job.phase = "";
-    job.total = tiles.length + files.length;
+    job.total = tiles.length + extra.urls.length + files.length;
     onProgress?.();
     const trip = await caches.open(TRIP_CACHE), app = await caches.open(APP_CACHE);
     const keys = [];
@@ -228,7 +231,7 @@ export async function downloadArea(map, onProgress, line = null) {
       if (u.endsWith("/") && isApp) await cache.put(new URL("index.html", u).href, new Response(blob, { headers: { "content-type": "text/html" } }));
       if (!isApp) { keys.push(key); bytes += blob.size; }
     };
-    const work = [...tiles.map((u) => [u, false]), ...files.map((u) => [u, true])];
+    const work = [...tiles.map((u) => [u, false]), ...extra.urls.map((u) => [u, false]), ...files.map((u) => [u, true])];
     let next = 0;
     const lane = async () => {
       while (next < work.length && !job.stopped) {
@@ -244,7 +247,7 @@ export async function downloadArea(map, onProgress, line = null) {
     if (job.stopped) { await dropKeys(keys); return null; }
     const id = Date.now().toString(36);
     await cacheSet(`trip/${id}`, [...keys, ...extra.kept.map((k) => `idb:${k}`)]);
-    const item = { id, title, country, box, route: !!line, tiles: keys.length, bytes, failed, texts: extra.files, tours: extra.tours, voice, saved: new Date().toISOString() };
+    const item = { id, title, country, box, route: !!line, tiles: keys.length, bytes, failed, texts: extra.files, tours: extra.tours, slides: extra.slides, voice, saved: new Date().toISOString() };
     settings.set("trips", [...trips(), item]);
     return item;
   } finally { job = null; onProgress?.(); }
