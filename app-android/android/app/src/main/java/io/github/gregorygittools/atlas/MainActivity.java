@@ -235,6 +235,14 @@ public class MainActivity extends BridgeActivity {
         }
         // музыкальное приложение телефона (Грегори 2026-11-27: «плеер… от телефона») — какое выбрано у системы;
         // false — такого нет
+        // экран не гаснет, пока включена навигация (Грегори 2026-12-05: «устранить засыпание экрана»): Wake Lock
+        // сайта WebView не умеет
+        @JavascriptInterface public void keepAwake(boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
         @JavascriptInterface public void pickFolder() { folderAsked = android.os.SystemClock.uptimeMillis(); }
         @JavascriptInterface public boolean openMusic() {
             try { startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; }

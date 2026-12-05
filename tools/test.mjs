@@ -530,15 +530,16 @@ try {
     imp.headBtn && imp.n === 1 && imp.count === 3 && imp.icon && imp.grouped && imp.other && imp.folder, JSON.stringify(imp));
   // кнопка «Навигация» в барабане поиска светится, пока навигация включена; выключили — путь убран, точка осталась
   const wheelNav = `document.querySelector('.wheel-content .layers-circle[data-key="content/navigation"]')`;
-  const lit = await run(`({ on: ${wheelNav}?.classList.contains("on"), nav: ${navStats}.navOn })`);
+  const lit = await run(`({ on: ${wheelNav}?.classList.contains("on"), nav: ${navStats}.navOn, awake: atlasAwake().want })`);
   // найденное поиском отпустило карту (1.27) — первый щелчок «Навигации» сперва ко мне, второй выключает
   await run(`window.confirm = () => true; if (!atlas.geo.state().follow) document.querySelector(".geo-btn").click(); true`);
   await sleep(300);
   await run(`document.querySelector(".geo-btn").click(); true`);
   await sleep(500);
-  const off = await run(`({ ...atlas.route.state(), on: ${wheelNav}?.classList.contains("on"), nav: ${navStats}.navOn })`);
-  check("навигация: кнопка в барабане светится, пока навигация включена; выключили — путь и точка сняты",
-    lit.on && lit.nav && !off.on && !off.nav && !off.route && !off.target, JSON.stringify({ lit, off }));
+  const off = await run(`({ ...atlas.route.state(), on: ${wheelNav}?.classList.contains("on"), nav: ${navStats}.navOn, awake: atlasAwake().want })`);
+  // экран не гаснет, пока навигация включена (Грегори 2026-12-05)
+  check("навигация: кнопка в барабане светится, пока навигация включена, экран не гаснет; выключили — путь и точка сняты, экран снова гаснет",
+    lit.on && lit.nav && lit.awake && !off.on && !off.nav && !off.route && !off.target && !off.awake, JSON.stringify({ lit, off }));
   // кнопки в окне места — только при навигации (Грегори 2026-11-14): без неё — одна «Навигация» под крестиком,
   // она открывает раздел; открыт раздел «Навигация» (и без GPS) — все, «Сюда» видна и неактивна
   const popRow = `(async () => { const { track } = await import(new URL("core/popups.js", location.href));

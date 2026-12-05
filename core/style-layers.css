@@ -831,10 +831,17 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   top: 50%;
   color: #fff;
   font: 700 min(5.5vw, 5.5vh) / 1 Arial, sans-serif;
-  opacity: 0.75;
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
+  opacity: 0.9;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 0 1px #000;
 }
 
 .big-compass .rose-letter.north {
   font-size: min(6.5vw, 6.5vh);
 }
+
+/* стороны света — своим цветом (Грегори 2026-12-05: «подкрась буквы компаса цветом»): север — красный, как клин
+   розы, юг — синий, восток — солнечный жёлтый, запад — зелёный */
+.big-compass .rose-letter[data-a="0"] { color: #ff4d42; }
+.big-compass .rose-letter[data-a="90"] { color: #ffc93c; }
+.big-compass .rose-letter[data-a="180"] { color: #4da3ff; }
+.big-compass .rose-letter[data-a="270"] { color: #5fd068; }

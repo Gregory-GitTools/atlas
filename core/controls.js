@@ -135,6 +135,24 @@ const zoomFor = (m, lat) => Math.log2((100 * 40075016.686 * Math.cos((lat * Math
 const POS_ICON = `<svg class="pos-icon" viewBox="0 0 24 24" width="22" height="22"><path d="M12 2l7 18-7-4-7 4z" fill="currentColor"/></svg>`;
 const CHEVRON = `<svg class="geo-chevron" viewBox="0 0 40 40" width="40" height="40"><path d="M20 3l13 32-13-7-13 7z" fill="#1a73e8" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>`;
 
+// экран не гаснет, пока включена навигация (Грегори 2026-12-05: «нужно устранить засыпание экрана»): в браузере —
+// Wake Lock (он снимается, когда страницу свернули, — вернулись, снова); в приложении Android WebView его не умеет —
+// оболочка держит экран сама (AtlasApp.keepAwake, приложение 1.33)
+let lock = null, wantAwake = false;
+const holdScreen = async () => {
+  if (!wantAwake || lock || document.visibilityState !== "visible" || !navigator.wakeLock) return;
+  try { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => { lock = null; }); } catch { lock = null; }
+  if (!wantAwake) { lock?.release(); lock = null; }
+};
+document.addEventListener("visibilitychange", holdScreen);
+const awake = (on) => {
+  wantAwake = on;
+  try { window.AtlasApp?.keepAwake?.(on); } catch { /* старое приложение */ }
+  if (on) holdScreen(); else { lock?.release(); lock = null; }
+};
+// для проверки
+window.atlasAwake = () => ({ want: wantAwake, lock: !!lock });
+
 export function addGeolocate(map, maplibregl, status) {
   let watch = null, follow = false, position = null, shownPos = null, marker = null, btn;
   let heading = null, moveHeading = null, anchor = null, lastFix = 0, lastSpeed = 0, first = true, anim = 0, back = null;
@@ -171,7 +189,7 @@ export function addGeolocate(map, maplibregl, status) {
   let wasOn = null;
   const update = () => {
     // навигация включена или выключена — событие nav (кнопка «Навигация» в барабане — её индикатор)
-    if (wasOn !== (watch !== null)) { wasOn = watch !== null; emit("nav", { on: wasOn }); }
+    if (wasOn !== (watch !== null)) { wasOn = watch !== null; emit("nav", { on: wasOn }); awake(wasOn); }
     btn.classList.toggle("on", watch !== null);
     btn.classList.toggle("follow", watch !== null && follow);
     btn.title = watch === null ? "Навигация" : !follow ? "Навигация: снова ко мне" : "Навигация — щелчок выключит";
