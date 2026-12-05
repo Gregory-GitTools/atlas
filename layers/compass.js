@@ -4,16 +4,18 @@
 import { register, toggle, modules } from "../core/modules.js";
 import { on } from "../core/events.js";
 
-// деления через 10°, длиннее через 30°; буквы сторон света; север — красный клин
+// деления через 10°, длиннее через 30°; север — красный клин. Буквы сторон света — снаружи круга, отдельно от
+// розы (Грегори 2026-12-05: «буквы снаружи круга… всегда стояли вертикально по сторонам компаса, вращались и
+// перемещались с кругом и всегда оставались в плоскости экрана, невзирая на наклон»): каждая едет по кругу,
+// лёгшему вместе с розой, но сама к экрану лицом и стоит прямо
 const ticks = Array.from({ length: 36 }, (_, i) => {
   const long = i % 3 === 0;
   return `<line x1="100" y1="6" x2="100" y2="${long ? 18 : 12}" stroke-width="${long ? 2.5 : 1.5}" transform="rotate(${i * 10} 100 100)"/>`;
 }).join("");
-const letters = [["С", 0], ["В", 90], ["Ю", 180], ["З", 270]]
-  .map(([t, a]) => `<text x="100" y="40" transform="rotate(${a} 100 100)" text-anchor="middle" font-size="${a ? 17 : 20}">${t}</text>`).join("");
+const SIDES = [["С", 0], ["В", 90], ["Ю", 180], ["З", 270]];
+const LETTERS = SIDES.map(([t, a]) => `<span class="rose-letter${a ? "" : " north"}" data-a="${a}">${t}</span>`).join("");
 const ROSE = `<svg viewBox="0 0 200 200"><g fill="none" stroke="#fff"><circle cx="100" cy="100" r="94" stroke-width="2.5"/>${ticks}</g>
-<path d="M100 48 109 100 100 152 91 100Z" fill="none" stroke="#fff" stroke-width="2"/><path d="M100 48 109 100H91Z" fill="#e53935"/>
-<g fill="#fff" font-family="Arial, sans-serif" font-weight="700">${letters}</g></svg>`;
+<path d="M100 48 109 100 100 152 91 100Z" fill="none" stroke="#fff" stroke-width="2"/><path d="M100 48 109 100H91Z" fill="#e53935"/></svg>${LETTERS}`;
 
 let box = null, rose = null, follow = null;
 
@@ -88,9 +90,16 @@ register({
     c.insertBefore(box, c.querySelector(".maplibregl-control-container"));
     want = lean = lastT = 0;
     const phone = touch();
+    const letters = [...box.querySelectorAll(".rose-letter")];
     follow = () => {
-      const x = phone ? lean : map.getPitch();
-      rose.style.transform = `rotateX(${Math.round(x * 10) / 10}deg) rotate(${-map.getBearing()}deg)`;
+      const x = Math.round((phone ? lean : map.getPitch()) * 10) / 10, b = map.getBearing();
+      rose.style.transform = `rotateX(${x}deg) rotate(${-b}deg)`;
+      // радиус — чуть за кругом розы (круг — 94 из 200); поворот и наклон сняты обратно: буква прямо к экрану
+      const R = Math.round(rose.clientWidth * 0.55);
+      for (const el of letters) {
+        const a = Math.round((Number(el.dataset.a) - b) * 10) / 10;
+        el.style.transform = `translate(-50%, -50%) rotateX(${x}deg) rotate(${a}deg) translateY(${-R}px) rotate(${-a}deg) rotateX(${-x}deg)`;
+      }
     };
     map.on("move", follow);
     if (touch()) addEventListener("deviceorientation", onTilt);

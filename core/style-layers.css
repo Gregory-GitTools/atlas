@@ -823,3 +823,18 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   opacity: 0.55;
   filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.8));
 }
+
+/* буквы сторон света — снаружи круга, всегда прямо к экрану (положение — layers/compass.js) */
+.big-compass .rose-letter {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  color: #fff;
+  font: 700 min(5.5vw, 5.5vh) / 1 Arial, sans-serif;
+  opacity: 0.75;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
+}
+
+.big-compass .rose-letter.north {
+  font-size: min(6.5vw, 6.5vh);
+}

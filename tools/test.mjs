@@ -206,6 +206,18 @@ try {
   await sleep(2500);
   const navN = await nav();
   const near = (a, b) => Math.abs(((a - b + 540) % 360) - 180) <= 5;
+  // Грегори 2026-12-05: карта едет за мной одним движением, стрелка прибита к своему месту на экране (не уходит в
+  // сторону и не возвращается); «где я» для пути — не каждый кадр (мерцание), а несколько раз в секунду
+  goTo(59.4376, 24.7455); // туда же, куда дальше: курс не меняется
+  const ride2 = await run(`(async () => { const ev = await import("./core/events.js"); let n = 0; const off = ev.on("me", () => n++, { replay: false });
+    const ys = [], xs = [];
+    await new Promise((go) => { const t0 = performance.now(); const tick = () => { const r = document.querySelector(".geo-dot").getBoundingClientRect();
+      xs.push(Math.round((r.left + r.right) / 2 - innerWidth / 2)); ys.push(Math.round((r.top + r.bottom) / 2 - innerHeight / 2));
+      if (performance.now() - t0 < 2000) requestAnimationFrame(tick); else go(); }; requestAnimationFrame(tick); });
+    off?.(); return { n, frames: ys.length, dx: Math.max(...xs.map(Math.abs)), dy: [Math.min(...ys), Math.max(...ys)] }; })()`);
+  await sleep(1500);
+  check("навигация: карта едет за мной, стрелка на своём месте экрана; «где я» — не каждый кадр",
+    ride2.dx <= 3 && Math.abs(ride2.dy[0] - VH / 4) <= 8 && Math.abs(ride2.dy[1] - VH / 4) <= 8 && ride2.n <= 16, JSON.stringify(ride2));
   check("навигация: 3D — я внизу, карта по ходу движения, метка — стрелка, масштаб прежний", navE.mode === "3d" && navE.pitch >= 55 && near(navE.heading, 90) && near(navE.bearing, 90)
     && navE.chevron && navE.zoom === 14.3 && Math.abs(navE.me.y - VH / 4) <= 8 && near(navN.heading, 0) && near(navN.bearing, 0) && navN.zoom === 14.3, JSON.stringify([navE, navN]));
   // сдвинул карту рукой — сама не возвращается; кнопка «Навигация» — снова ко мне
@@ -301,6 +313,9 @@ try {
   check("куда идти: путь пешком — линия, длина и время в окне; синяя, поверх всего; внизу справа крупно — сколько осталось, за сколько и прибытие", walk.route?.way === "foot" && walk.route.points > 10 && /Пешком: .* · \d+ мин/.test(walk.way)
     && /^\d[\d,]* (м|км)\n\d+ (мин|ч).*\n\d\d:\d\d прибытие$/.test(walk.hud) && walk.hudRight
     && top.last.join() === "go-route-casing,go-route,go-line" && top.color === "#0a5cff", JSON.stringify({ walk, top }));
+  // Грегори 2026-12-05: путь начинается у стрелки, без хвоста назад к пройденной точке
+  const from = await run(`({ line: atlas.route.state().line, shown: atlas.geo.state().shown })`);
+  check("навигация: путь начинается у стрелки", from.line && from.shown && from.line[0][0] === from.shown[0] && from.line[0][1] === from.shown[1], JSON.stringify(from));
   await shot("00-route");
   // ушёл с пути дальше 50 м на 10 с — путь заново тем же способом, от меня; карта на весь путь не прыгает
   await run(`window.__asked = []; window.__realFetch = window.fetch; window.fetch = (u, o) => { if (String(u).includes("/routed-")) __asked.push(String(u)); return __realFetch(u, o); }; true`);
@@ -973,10 +988,20 @@ try {
     await atlas.toggle("layers/compass", true); m.jumpTo({ zoom: 14 }); await wait(50); m.jumpTo({ bearing: 30, pitch: 40 }); await wait(100);
     const box = document.querySelector(".big-compass"), svg = box?.querySelector("svg"), r = svg?.getBoundingClientRect(), c = m.getContainer().getBoundingClientRect();
     const out = { shown: !!r?.width, centered: !!r && Math.abs((r.left + r.right) / 2 - (c.left + c.right) / 2) < 30, through: box && getComputedStyle(box).pointerEvents === "none",
-      turn: svg?.style.transform, letters: [...(svg?.querySelectorAll("text") || [])].map((t) => t.textContent).join("") };
+      turn: svg?.style.transform, letters: [...box.querySelectorAll(".rose-letter")].map((t) => t.textContent).join("") };
+    // буквы снаружи круга, едут с ним (С при повороте карты на 30° — вверху слева) и стоят прямо к экрану при любом наклоне
+    const upright = () => [...box.querySelectorAll(".rose-letter")].every((el) => { const t = new DOMMatrix(getComputedStyle(el).transform);
+      return [t.m11 - 1, t.m22 - 1, t.m33 - 1, t.m12, t.m13, t.m21, t.m23, t.m31, t.m32].every((v) => Math.abs(v) < 1e-3); });
+    out.upright = upright();
+    m.jumpTo({ pitch: 0 }); await wait(100); out.flatUpright = upright();
+    const s = svg.getBoundingClientRect(), cx = (s.left + s.right) / 2, cy = (s.top + s.bottom) / 2;
+    const at = [...box.querySelectorAll(".rose-letter")].map((el) => { const q = el.getBoundingClientRect(); return [(q.left + q.right) / 2 - cx, (q.top + q.bottom) / 2 - cy]; });
+    const w = svg.clientWidth; // рамка повёрнутой розы шире её самой
+    out.outside = at.every(([x, y]) => Math.hypot(x, y) > w * 0.5);
+    out.northAt = at[0][0] < -w * 0.2 && at[0][1] < -w * 0.3;
     await atlas.toggle("layers/compass", false); out.gone = !document.querySelector(".big-compass"); m.jumpTo(v); return out; })()`);
-  check("большой компас: «Компас» в «Слоях» — роза С В Ю З на середине карты, крутится и ложится с картой, щелчки проходят на карту",
-    rose.shown && rose.centered && rose.through && rose.turn === (PHONE || CAR ? "rotateX(0deg) rotate(-30deg)" : "rotateX(40deg) rotate(-30deg)") && rose.letters === "СВЮЗ" && rose.gone, JSON.stringify(rose));
+  check("большой компас: «Компас» в «Слоях» — роза на середине карты, крутится и ложится с картой, щелчки проходят на карту; буквы С В Ю З снаружи круга, едут с ним и стоят прямо к экрану",
+    rose.shown && rose.centered && rose.through && rose.turn === (PHONE || CAR ? "rotateX(0deg) rotate(-30deg)" : "rotateX(40deg) rotate(-30deg)") && rose.letters === "СВЮЗ" && rose.upright && rose.flatUpright && rose.outside && rose.northAt && rose.gone, JSON.stringify(rose));
   // Грегори 2026-12-02: «Компас» — своей кнопкой прямо в барабане «Слои» (не в «Ещё»), значок во всю кнопку; режим «С»
   // кнопки компаса включает его, уход из «С» — выключает; на телефоне роза кренится за наклоном (гироскоп), на компьютере — нет
   const gyro = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), m = atlas.map, v = { zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() };

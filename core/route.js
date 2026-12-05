@@ -154,7 +154,7 @@ export function initRoute({ map, maplibregl, status }) {
     let restM = null, restS = null;
     const rp = me && restPath();
     if (rp?.length) {
-      restM = distance(me, rp[0]);
+      restM = rp[0] === me ? 0 : distance(me, rp[0]);
       for (let i = 1; i < rp.length; i++) restM += distance(rp[i - 1], rp[i]);
       restS = route.distance ? route.duration * Math.min(1, restM / route.distance) : null;
     } else if (me && ahead().length) {
@@ -177,19 +177,41 @@ export function initRoute({ map, maplibregl, status }) {
     });
   };
 
-  // пройденное стирается: путь — от ближайшей ко мне точки (Грегори 2026-11-06: «показывать только
-  // оставшийся путь»); ищем вперёд от прежней ближайшей — назад по пути не прыгает
-  let passed = 0, passedAt = null;
+  // пройденное стирается: путь — от меня (Грегори 2026-11-06: «показывать только оставшийся путь»; 2026-12-05:
+  // «маршрут должен заканчиваться на стрелке навигации» — раньше путь шёл от ближайшей вершины, а она могла
+  // остаться позади: от меня назад к ней и снова вперёд, длинный хвост зигзагом). Где я на пути — ближайший
+  // отрезок, ищем вперёд от прежнего (назад по пути не прыгает) и не дальше 1,5 км (туда и обратно по той же
+  // дороге — не на обратный); passed — номер отрезка, на котором я
+  let passed = 0;
+  const onPath = (p) => {
+    const c = route.coords, ky = 6371008.8 * k, kx = ky * Math.cos(p[1] * k);
+    let best = null, ahead = 0;
+    for (let i = Math.min(passed, c.length - 2); i < c.length - 1; i++) {
+      const ax = (c[i][0] - p[0]) * kx, ay = (c[i][1] - p[1]) * ky, dx = (c[i + 1][0] - p[0]) * kx - ax, dy = (c[i + 1][1] - p[1]) * ky - ay;
+      const len = dx * dx + dy * dy, t = len ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy);
+      if (!best || d < best.d) best = { i, d, at: [c[i][0] + t * (c[i + 1][0] - c[i][0]), c[i][1] + t * (c[i + 1][1] - c[i][1])] };
+      ahead += Math.sqrt(len);
+      if (ahead > 1500 && best.d < 60) break;
+    }
+    return best;
+  };
+  // оставшийся путь: от меня — прямо к следующей точке пути (рядом с ним) или через ближайшую точку пути (в
+  // стороне); дальше 60 м — к прежнему месту на пути
   const restPath = () => {
     if (!route) return null;
-    if (me && route.fromMe && (!passedAt || distance(passedAt, me) > 5)) {
-      passedAt = me;
-      let best = passed, bd = Infinity;
-      for (let i = passed; i < route.coords.length; i++) { const d = distance(me, route.coords[i]); if (d < bd) { bd = d; best = i; } }
-      if (bd < 60) passed = best; // с пути не сошёл — пройденное до ближайшей точки
-    }
-    return route.coords.slice(passed);
+    if (!me || !route.fromMe) return route.coords;
+    if (route.coords.length < 2) return [me, ...route.coords];
+    const b = onPath(me);
+    if (b.d >= 60) return [me, ...route.coords.slice(passed)];
+    passed = b.i;
+    return [me, ...(b.d > 15 ? [b.at] : []), ...route.coords.slice(passed + 1)];
   };
+  // на машине стрелка — на пути (core/controls.js спрашивает): ближайшая точка пути и его направление там
+  on("nav-snap", (req) => {
+    if (!route?.fromMe || route.coords.length < 2) return;
+    const b = onPath(req.at);
+    if (b.d <= req.max) req.out = { at: b.at, bearing: bearing(route.coords[b.i], route.coords[b.i + 1]) };
+  }, { replay: false });
   // ушёл с пути (ROADMAP: «путь заново, если ушёл с него — дальше 50 м 10 с»): тем же способом от меня, карта при этом
   // не прыгает; расстояние — до ближайшего отрезка оставшейся линии, раз в секунду; заново — не чаще раза в 30 с
   const OFF_M = 50, OFF_MS = 10000, AGAIN_MS = 30000;
@@ -222,8 +244,7 @@ export function initRoute({ map, maplibregl, status }) {
   const draw = () => {
     const pts = me ? [me, ...ahead().map((p) => p.lngLat)] : all().map((p) => p.lngLat);
     map.getSource("go-line")?.setData(line(pts.length > 1 ? pts.slice(1).flatMap((p, i) => arc(pts[i], p)) : null));
-    const rest = restPath();
-    map.getSource("go-route")?.setData(line(rest && me && route.fromMe ? [me, ...rest] : rest));
+    map.getSource("go-route")?.setData(line(restPath()));
   };
   const addLayers = () => {
     if (map.getSource("go-line")) return;
@@ -294,7 +315,7 @@ export function initRoute({ map, maplibregl, status }) {
     const w = route && WAYS.find((x) => x.id === route.way);
     route = null;
     done = Math.min(done, Math.max(0, all().length - 1));
-    passed = 0; passedAt = null;
+    passed = 0;
     edited();
     drawPoints();
     draw();
@@ -328,7 +349,7 @@ export function initRoute({ map, maplibregl, status }) {
     done = 0;
     settings.set("route.target", t);
     drawPoints();
-    passed = 0; passedAt = null;
+    passed = 0;
     draw();
     show();
   };
@@ -404,7 +425,7 @@ export function initRoute({ map, maplibregl, status }) {
       busy = null;
       if (!r) { if (!quiet) { status("Путь не найден"); setTimeout(() => status(""), 4000); } show(); return; }
       route = { way: way.id, coords: r.geometry.coordinates, distance: r.distance, duration: r.duration, fromMe: !!me };
-      passed = 0; passedAt = null;
+      passed = 0;
       if (savedId) edited(); // способ — тоже часть маршрута
       if (!quiet) fitPath(map, [...(me ? [me] : []), ...route.coords]); // путь пришёл — весь на экран
     } catch {
@@ -614,7 +635,7 @@ export function initRoute({ map, maplibregl, status }) {
   settings.set("route.target", null);
   show();
   // для проверки
-  return { state: () => ({ target, start: start?.title || null, me, saved: savedId, done, stops: stops.map((x) => x.title), marks: marks.map((m) => m.title), route: route && { way: route.way, distance: route.distance, points: route.coords.length, fromMe: route.fromMe } }),
+  return { state: () => ({ target, start: start?.title || null, me, saved: savedId, done, stops: stops.map((x) => x.title), marks: marks.map((m) => m.title), route: route && { way: route.way, distance: route.distance, points: route.coords.length, fromMe: route.fromMe }, line: route && restPath()?.slice(0, 3) }),
     setTarget, addStop, setStart, setFinish, here, toggleMark, gpx, lastGpx: () => lastGpx,
     routeUrl: (p) => { const pts = all().length ? all() : [p]; return routeUrl(pts[pts.length - 1], pts.slice(0, -1), route?.way || null); } };
 }

@@ -97,6 +97,19 @@ const FAR_ZOOM = 10; // дальше — при включении перелё�
 const NAV_MIN_STEP = 8; // м — сдвиг, по которому видно направление
 const NAV_TURN = 4; // ° — поворот меньше не трогает карту (GPS дрожит)
 const NAV_LOW = 0.25; // я — на четверть экрана ниже середины
+// Грегори 2026-12-05 («позиционирование стрелки должно допускать погрешность и инерцию… на машине привязка к
+// дороге, не должно быть вращения курсора на месте, если машина стоит… стрелка не должна уходить со своего места
+// сама и возвращаться… не должно быть мерцания»): замеры GPS сглаживаются с инерцией (скорость помнится, скачок
+// не верится, пока не повторится); на машине стрелка — на пути или дороге, стоя не крутится и не ползёт; карта
+// едет одним движением, а стрелка прибита к своему месту на экране — едет вместе с картой
+const NAV_STILL = 2; // м/с — на машине медленнее: стою, курс GPS и сдвиги — шум
+const DRIVE_SPEED = 6; // м/с (~22 км/ч) — быстрее ходят только на машине: следующие 2 мин — «на машине»
+const SNAP_M = 20; // м — ближе к пути (дороге) — стрелка на нём
+const RIDE_MS = 10000; // мс — карта едет одним движением; «карта остановилась» (подгрузка слоёв) — не чаще
+const CAR_ROADS = new Set(["motorway", "trunk", "primary", "secondary", "tertiary", "minor", "service", "busway"]);
+const EARTH_M = (6371008.8 * Math.PI) / 180; // метров в градусе широты
+const toM = (a, b) => [(b[0] - a[0]) * EARTH_M * Math.cos((a[1] * Math.PI) / 180), (b[1] - a[1]) * EARTH_M];
+const fromM = (a, d) => [a[0] + d[0] / (EARTH_M * Math.cos((a[1] * Math.PI) / 180)), a[1] + d[1] / EARTH_M];
 
 const metersBetween = (a, b) => {
   const k = Math.PI / 180, x = (b[0] - a[0]) * k * Math.cos(((a[1] + b[1]) / 2) * k), y = (b[1] - a[1]) * k;
@@ -125,6 +138,10 @@ const CHEVRON = `<svg class="geo-chevron" viewBox="0 0 40 40" width="40" height=
 export function addGeolocate(map, maplibregl, status) {
   let watch = null, follow = false, position = null, shownPos = null, marker = null, btn;
   let heading = null, moveHeading = null, anchor = null, lastFix = 0, lastSpeed = 0, first = true, anim = 0, back = null;
+  // сглаживание: est — где я по замерам с инерцией { p, v (м/с, восток и север), t, fixT, odd (скачков подряд) };
+  // raw — последний замер (повторяется, пока стрелка его не догонит); driveUntil — до каких пор «на машине»
+  let est = null, raw = null, again = 0, againN = 0, driveUntil = 0, routeWay = null, along = null;
+  let meAt = 0, meLater = 0;
   // запасной замер (сеть, Wi-Fi) и подсказка, если долго нет ни одного (Грегори 2026-11-18: «на магнитоле после
   // включения геолокации не видно моё местоположение» — раньше без замера было тихо)
   let rough = null, lastPrecise = 0, hint = 0, said = false;
@@ -203,7 +220,17 @@ export function addGeolocate(map, maplibregl, status) {
     const bearing = compassMode === "north" ? { bearing: 0 } : courseUp() && moveHeading !== null ? { bearing: moveHeading } : {};
     // navFollow — окна на карте от этого не закрываются (Грегори 2026-11-04: «окно Сюда постоянно сбрасывается»)
     if (first && map.getZoom() < FAR_ZOOM) map.flyTo({ center: position, zoom: GEO_ZOOM, offset, ...bearing, ...tilt, duration: 3000 }, { navFollow: true });
-    else map.easeTo({ center: position, offset, ...bearing, ...tilt, ...(tilt.pitch ? { duration: 1000 } : { duration, easing: (t) => t }) }, { navFollow: true });
+    else if (tilt.pitch) map.easeTo({ center: position, offset, ...bearing, ...tilt, duration: 1000 }, { navFollow: true });
+    else {
+      // стрелка уже на своём месте экрана — дальше она прибита к нему и едет с картой (ride), а движения карты
+      // сцеплены в одно (easeId): без остановок и рывков между замерами, «карта остановилась» — раз в RIDE_MS
+      const c = map.project(map.getCenter()), pin = map.unproject([c.x + offset[0], c.y + offset[1]]).toArray();
+      const ride = !!shownPos && metersBetween(pin, shownPos) < 10;
+      if (ride) cancelAnimationFrame(anim);
+      // чуть дольше промежутка между замерами — следующий подхватит движение раньше, чем карта встанет
+      map.easeTo({ center: position, offset, ...bearing, duration: ride ? duration * 1.15 : duration, easing: (t) => t,
+        ...(ride ? { easeId: `nav-${Math.floor(Date.now() / RIDE_MS)}` } : {}) }, { navFollow: true, ...(ride ? { ride: offset[1] } : {}) });
+    }
     first = false;
     // пока карта наклоняется, замеры GPS её не перебивают
     if (tilt.pitch) { tilting = true; map.once("moveend", () => { tilting = false; }); }
@@ -231,7 +258,16 @@ export function addGeolocate(map, maplibregl, status) {
     tilting = true;
     map.once("moveend", () => { tilting = false; });
   };
-  // метка — плавно от прежней точки к новой
+  // где я — для «Куда идти» (route.js): не чаще раза в 150 мс — путь перерисовывается по каждому сообщению, а
+  // каждый кадр (60 раз в секунду) — это мерцание и нагрузка на телефон
+  const tellMe = (now = false) => {
+    if (!shownPos) return;
+    if (!now && performance.now() - meAt < 150) { meLater ||= setTimeout(() => { meLater = 0; tellMe(true); }, 150); return; }
+    clearTimeout(meLater); meLater = 0;
+    meAt = performance.now();
+    emit("me", { lngLat: shownPos });
+  };
+  // метка — плавно от прежней точки к новой (когда карта за мной не едет)
   const glide = (to, duration) => {
     cancelAnimationFrame(anim);
     const from = shownPos || to, t0 = performance.now();
@@ -239,26 +275,102 @@ export function addGeolocate(map, maplibregl, status) {
       const k = Math.min(1, (now - t0) / duration);
       shownPos = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k];
       marker?.setLngLat(shownPos);
-      emit("me", { lngLat: shownPos });
+      tellMe(k === 1);
       if (k < 1) anim = requestAnimationFrame(step);
     };
     anim = requestAnimationFrame(step);
   };
-  // направление движения: курс GPS на ходу, иначе по сдвигу; поворот меньше NAV_TURN — не считается
-  const course = (pos, p) => {
-    const gps = pos.coords.heading, speed = pos.coords.speed;
+  // карта едет за мной — стрелка на своём месте экрана (там, куда карта ставит меня), ни на точку в сторону
+  map.on("move", (e) => {
+    if (e.ride === undefined || !marker || !follow) return;
+    const c = map.project(map.getCenter());
+    shownPos = map.unproject([c.x, c.y + e.ride]).toArray();
+    marker.setLngLat(shownPos);
+    tellMe();
+  });
+  const driving = () => routeWay === "car" || Date.now() < driveUntil;
+  // сглаживание замера (фильтр α-β): ждём, где буду по прежней скорости, и сдвигаемся к замеру тем меньше, чем
+  // он грубее; скачок дальше, чем могло унести, — почти не верим, пока не повторится трижды
+  const smooth = (p, acc, speed, gpsH, t, fresh) => {
+    if (!est) { est = { p, v: [0, 0], t, fixT: t, odd: 0 }; return p; }
+    const dt = Math.min(3, Math.max(0.05, (t - est.t) / 1000)), sinceFix = Math.min(5, (t - est.fixT) / 1000);
+    const pred = fromM(est.p, [est.v[0] * dt, est.v[1] * dt]), r = toM(pred, p), miss = Math.hypot(r[0], r[1]);
+    const a = Math.max(3, acc || 10);
+    est.t = t;
+    if (fresh) est.fixT = t;
+    if (miss > Math.max(5 * a, 40) + 12 * sinceFix) {
+      if (++est.odd < 3) { est.p = fromM(pred, [r[0] * 0.1, r[1] * 0.1]); return est.p; }
+      est = { p, v: [0, 0], t, fixT: t, odd: 0 };
+      return p;
+    }
+    est.odd = 0;
+    // на машине стою — стрелка не ползёт за дрожью GPS
+    const still = Number.isFinite(speed) && speed < 0.5;
+    const alpha = Math.min(0.7, Math.max(0.25, 8 / (a + 4))) * (still && driving() ? 0.3 : 1), beta = (alpha * alpha) / (2 - alpha) / 2;
+    est.p = fromM(pred, [r[0] * alpha, r[1] * alpha]);
+    est.v = [est.v[0] + (beta * r[0]) / dt, est.v[1] + (beta * r[1]) / dt];
+    // скорость и курс GPS точнее, чем по сдвигам; GPS молчит (повтор прежнего замера) — значит, едва движусь
+    if (still) est.v = [0, 0];
+    else if (!fresh) est.v = [est.v[0] / 2, est.v[1] / 2];
+    else if (fresh && speed > 0.5 && Number.isFinite(gpsH)) {
+      const h = (gpsH * Math.PI) / 180;
+      est.v = [(est.v[0] + Math.sin(h) * speed) / 2, (est.v[1] + Math.cos(h) * speed) / 2];
+    }
+    const s = Math.hypot(est.v[0], est.v[1]);
+    if (s > 70) est.v = [(est.v[0] * 70) / s, (est.v[1] * 70) / s];
+    return est.p;
+  };
+  // дорога под машиной (её нарисованные линии рядом): ближайшая, что идёт куда и я; null — нет такой
+  let roadIds = null;
+  map.on("styledata", () => { roadIds = null; });
+  const roadSnap = (p, h) => {
+    roadIds ??= (map.getStyle()?.layers || []).filter((l) => l["source-layer"] === "transportation" && l.type === "line").map((l) => l.id);
+    if (!roadIds.length) return null;
+    const c = map.project(p), R = 30;
+    let feats;
+    try { feats = map.queryRenderedFeatures([[c.x - R, c.y - R], [c.x + R, c.y + R]], { layers: roadIds }); } catch { return null; }
+    let best = null;
+    for (const f of feats) {
+      if (!CAR_ROADS.has(f.properties?.class)) continue;
+      const g = f.geometry, lines = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
+      for (const l of lines) for (let i = 1; i < l.length; i++) {
+        const a = toM(p, l[i - 1]), b = toM(p, l[i]), dx = b[0] - a[0], dy = b[1] - a[1], len = dx * dx + dy * dy;
+        const t = len ? Math.max(0, Math.min(1, -(a[0] * dx + a[1] * dy) / len)) : 0, d = Math.hypot(a[0] + t * dx, a[1] + t * dy);
+        if (d > SNAP_M || (best && d >= best.d)) continue;
+        let dir = bearingBetween(l[i - 1], l[i]);
+        if (h !== null && turnOf(dir, h) > 90) dir = (dir + 180) % 360; // по дороге — в любую сторону
+        if (h !== null && turnOf(dir, h) > 35) continue;
+        best = { d, at: fromM(p, [a[0] + t * dx, a[1] + t * dy]), bearing: dir };
+      }
+    }
+    return best;
+  };
+  // на машине — на пути «Куда идти» (route.js отвечает), нет пути рядом — на дороге
+  const snap = (p, h) => {
+    if (!driving()) return null;
+    const req = { at: p, max: SNAP_M, out: null };
+    emit("nav-snap", req);
+    if (req.out && (h === null || turnOf(req.out.bearing, h) < 60)) return req.out;
+    return roadSnap(p, h);
+  };
+  // направление движения: курс GPS на ходу, иначе по сдвигу; поворот меньше NAV_TURN — не считается; на машине
+  // стою — не крутится вовсе; на дороге — её направление (не дрожит)
+  const course = (pos, p, speed) => {
+    const gps = pos.coords.heading, still = driving() && speed < NAV_STILL;
     let h = null;
-    if (Number.isFinite(gps) && speed > 0.7) { h = gps; anchor = p; }
+    if (Number.isFinite(gps) && pos.coords.speed > (driving() ? NAV_STILL : 0.7)) { h = gps; anchor = p; }
     else if (!anchor) anchor = p;
-    else if (metersBetween(anchor, p) > NAV_MIN_STEP) { h = bearingBetween(anchor, p); anchor = p; }
+    else if (!still && metersBetween(anchor, p) > NAV_MIN_STEP) { h = bearingBetween(anchor, p); anchor = p; }
+    if (h !== null && along !== null && turnOf(along, h) < 45) h = along;
     if (h === null) return;
     if (moveHeading === null || turnOf(h, moveHeading) >= NAV_TURN) moveHeading = h;
     heading = moveHeading;
   };
-  // компас телефона — стрелка, пока стою (карту по нему не крутим)
+  // компас телефона — стрелка, пока стою (карту по нему не крутим); в машине — нет: железо кузова сбивает его,
+  // стрелка крутилась на месте
   const onCompass = (e) => {
     const h = e.webkitCompassHeading ?? (e.absolute && e.alpha != null ? (360 - e.alpha) % 360 : null);
-    if (h == null || watch === null || lastSpeed > 0.7) return;
+    if (h == null || watch === null || lastSpeed > 0.7 || driving()) return;
     if (heading !== null && turnOf(h, heading) < NAV_TURN) return;
     heading = h;
     update();
@@ -281,11 +393,32 @@ export function addGeolocate(map, maplibregl, status) {
       if (precise) lastPrecise = now; else if (now - lastPrecise < 5000) return;
       clearTimeout(hint); clearTimeout(skyTimer);
       if (said) { said = false; status(""); }
+      raw = pos; againN = 0;
+      step(pos, true);
+    };
+    // замер (fresh) или повтор прежнего: GPS стоя молчит — стрелка всё равно догоняет последний замер
+    const step = (pos, fresh) => {
+      const now = Date.now();
+      clearTimeout(again);
       const gap = lastFix ? Math.min(1500, Math.max(300, now - lastFix)) : 0;
       lastFix = now;
-      lastSpeed = pos.coords.speed || 0;
-      position = [pos.coords.longitude, pos.coords.latitude];
-      course(pos, position);
+      if (fresh) lastSpeed = pos.coords.speed || 0;
+      const rawP = [pos.coords.longitude, pos.coords.latitude];
+      let p = smooth(rawP, pos.coords.accuracy, fresh ? pos.coords.speed : null, pos.coords.heading, now, fresh);
+      const speed = Number.isFinite(pos.coords.speed) && fresh ? pos.coords.speed : est ? Math.hypot(est.v[0], est.v[1]) : 0;
+      if (fresh && pos.coords.speed > DRIVE_SPEED) driveUntil = now + 120000; // скорость GPS: прикидка по скачкам врёт
+      const sn = snap(p, Number.isFinite(pos.coords.heading) && pos.coords.speed > NAV_STILL ? pos.coords.heading : moveHeading);
+      along = sn ? sn.bearing : null;
+      if (sn) p = sn.at;
+      course(pos, p, speed);
+      // карта и стрелка приходят туда, где я буду к следующему замеру, — не отстают на секунду; только по скорости,
+      // которую сообщил GPS (прикидка по скачкам проскакивала вперёд, и стрелка возвращалась)
+      if (gap && est && fresh && pos.coords.speed > NAV_STILL && !sn) p = fromM(p, [(est.v[0] * gap) / 1000, (est.v[1] * gap) / 1000]);
+      position = p;
+      // стрелка ещё не догнала замер — повторить через секунду (не больше 6 раз подряд)
+      if (est && againN < 6 && (metersBetween(est.p, rawP) > 1 || Math.hypot(est.v[0], est.v[1]) > 0.3)) {
+        again = setTimeout(() => { if (watch !== null && raw) { againN++; step(raw, false); } }, 1000);
+      }
       if (!marker) {
         const el = Object.assign(document.createElement("div"), { className: "geo-dot", innerHTML: CHEVRON });
         el.append(Object.assign(document.createElement("div"), { className: "geo-arrow" }));
@@ -327,6 +460,7 @@ export function addGeolocate(map, maplibregl, status) {
     rough = null; lastPrecise = 0;
     enter = false; posEntered = false; wantM = null;
     watch = null; follow = false; position = shownPos = null; heading = moveHeading = null; anchor = null; lastFix = 0;
+    clearTimeout(again); clearTimeout(meLater); meLater = 0; est = raw = along = null; driveUntil = 0;
     cancelAnimationFrame(anim);
     clearTimeout(back); back = null;
     removeEventListener("deviceorientationabsolute", onCompass);
@@ -335,6 +469,9 @@ export function addGeolocate(map, maplibregl, status) {
     emit("me", null);
     update();
   };
+
+  // путь на машине — «на машине» сразу, не дожидаясь скорости
+  on("route", (r) => { routeWay = r?.route?.way || null; });
 
   // «Позиция» — под «Навигацией» (MapLibre ставит каждую следующую кнопку угла над прежней)
   const posBtn = addMapButton(map, { title: "Позиция", className: "pos-btn", html: `${POS_ICON}<span class="pos-mode"></span>` });
@@ -417,7 +554,7 @@ export function addGeolocate(map, maplibregl, status) {
   settings.set("geolocate", null);
   update();
   // для проверки
-  return { state: () => ({ on: watch !== null, follow, hold, mode: compassMode, heading, position, pos }) };
+  return { state: () => ({ on: watch !== null, follow, hold, mode: compassMode, heading, position, shown: shownPos, pos, driving: driving() }) };
 }
 
 // ---------- наклон: тонкая полоска космоса, на 100 км — 2D ----------
