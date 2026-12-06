@@ -316,6 +316,37 @@
   display: none;
 }
 
+/* разговор вживую: две кнопки-микрофона поровну — «Я» и «Собеседник»; слушающая подсвечена; реплики — новая сверху */
+.pb-talk {
+  display: flex;
+  gap: 6px;
+}
+
+.pb-talk-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  font-size: 15px;
+}
+
+.pb-talk-btn.on {
+  border-color: var(--tone-lang);
+  background: color-mix(in srgb, var(--tone-lang) 24%, var(--panel));
+}
+
+.pb-talk-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pb-talk-lines:empty {
+  display: none;
+}
+
 .pb-source a {
   color: var(--accent);
 }

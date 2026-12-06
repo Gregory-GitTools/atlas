@@ -65,6 +65,8 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().addJavascriptInterface(new AppJs(), "AtlasApp");
         speech = new Speech(this, (on) -> { speaking = on; mediaState(); });
         getBridge().getWebView().addJavascriptInterface(speech, "AtlasSpeech");
+        listen = new Listen(this);
+        getBridge().getWebView().addJavascriptInterface(listen, "AtlasListen");
         getBridge().getWebView().addJavascriptInterface(new MediaJs(), "AtlasMedia");
         self = this;
         phoneMedia();
@@ -89,6 +91,7 @@ public class MainActivity extends BridgeActivity {
     public void onDestroy() {
         if (self == this) self = null;
         speech.shutdown();
+        listen.shutdown();
         MediaService.send(this, MediaService.STOP, "");
         gpsStop();
         super.onDestroy();
@@ -185,6 +188,7 @@ public class MainActivity extends BridgeActivity {
     // (Speech) — так же. Играет хоть что-то — служба со строкой в шторке, иначе Samsung усыпляет свёрнутое приложение
     private static MainActivity self;
     private Speech speech;
+    private Listen listen;
     private volatile boolean sitePlaying = false, speaking = false;
     private volatile String siteTitle = "";
     // кто играет: окно карты и окно плеера (player.html внутри) сообщают каждое за себя
@@ -280,6 +284,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
+        if (code == Listen.ASK) listen.permission(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
         if (code == 8) getBridge().getWebView().evaluateJavascript("window.atlasPhotosChanged&&atlasPhotosChanged()", null);
     }
 

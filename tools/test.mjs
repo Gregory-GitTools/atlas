@@ -147,7 +147,9 @@ if (CAR) {
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 }
 // переводчик — с моделями из TR_DIR (до загрузки страницы: сайт моделей программа спрашивает при запуске)
-if (want("core/translate")) await send("Page.enable"), await send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("atlas.translate.host", ${JSON.stringify(JSON.stringify(url + "_translate/"))})` });
+if (want("core/translate")) await send("Page.enable"), await send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("atlas.translate.host", ${JSON.stringify(JSON.stringify(url + "_translate/"))});
+  // микрофона в тестовом Chrome нет: распознавание «слышит» window.__heard (tools/tests/translate.mjs, «Разговор»)
+  window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { setTimeout(() => { this.onresult?.({ results: [[{ transcript: window.__heard || "" }]] }); this.onend?.(); }, 300); } stop() {} abort() { this.onend?.(); } };` });
 await send("Page.navigate", { url });
 const report = [];
 let lastCheck = "";

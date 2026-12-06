@@ -39,6 +39,23 @@ export default async function ({ check, run, shot, sleep, want }) {
   Object.assign(own, del);
   check("переводчик: «Свои фразы» — перевести, сохранить, удалить", own.input && own.foreign && !/[а-яё]/i.test(own.foreign) && own.saved
     && own.stored.length === 1 && own.stored[0].ru === "Где здесь аптека?" && own.left === 0 && own.open && own.after === 0, JSON.stringify(own));
+  // разговор вживую: «Я» — по-русски → эстонский, «Собеседник» — эстонский → по-русски; новая реплика сверху
+  const talk = await run(`(async () => { const wait = async (f) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 200)); return f(); };
+    const [me, you] = document.querySelectorAll('[data-panel="languages"] .pb-talk-btn');
+    if (!me) return { buttons: false };
+    const w0 = me.getBoundingClientRect().width;
+    window.__heard = "Где вокзал?"; me.click();
+    const on = me.classList.contains("on");
+    const a = await wait(() => document.querySelector(".pb-talk-lines .pb-phrase"));
+    window.__heard = "Tänan, väga maitsev!"; you.click();
+    await wait(() => document.querySelectorAll(".pb-talk-lines .pb-phrase").length === 2);
+    const lines = [...document.querySelectorAll(".pb-talk-lines .pb-phrase")].map((b) => [b.querySelector(".pb-ru").textContent, b.querySelector(".pb-foreign").textContent]);
+    return { msg: me.closest(".pb-sec-body").querySelector(".pb-own-out").textContent, buttons: [me.textContent, you.textContent], on, off: !me.classList.contains("on"), sameWidth: me.getBoundingClientRect().width === w0, first: !!a, lines }; })()`);
+  await run(`document.querySelector(".pb-talk").closest(".pb-section").scrollIntoView({ block: "start" }); true`);
+  await shot("98-translate-talk");
+  check("переводчик: «Разговор» — «Я» по-русски → язык страны, «Собеседник» → по-русски, новая сверху", talk.buttons?.[0] === "Я" && talk.on && talk.off
+    && talk.sameWidth && talk.lines?.length === 2 && talk.lines[1][0] === "Где вокзал?" && !/[а-яё]/i.test(talk.lines[1][1])
+    && talk.lines[0][0] === "Tänan, väga maitsev!" && /[а-яё]/i.test(talk.lines[0][1]), JSON.stringify(talk));
   await run(`document.querySelector('[data-panel="languages"] .panel-btn[title=Закрыть]')?.click(); true`);
 
   // флажок у поездки

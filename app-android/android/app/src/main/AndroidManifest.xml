@@ -71,10 +71,16 @@
     <!-- музыка и чтение вслух в фоне -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- «Разговор вживую» в разговорнике: распознавание речи (Listen) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- голос телефона (Speech): Android 11+ показывает синтезаторы речи только так -->
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- распознавание речи (Listen.java): без этого Android 11+ его не видит -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />

@@ -20,6 +20,7 @@ import { PLAYER } from "../core/player.js";
 import { setSearchMode, searchMode } from "../core/search.js";
 import { SRC } from "../core/credits.js";
 import { translatorReady, canTranslate, translate } from "../core/translate.js";
+import { canListen, listen } from "../core/listen.js";
 import * as settings from "../core/settings.js";
 
 const BACK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>';
@@ -253,8 +254,75 @@ function ownSection(pb) {
   return box;
 }
 
+// разговор вживую (ROADMAP «Перевод»): «Я» — сказал по-русски, перевод звучит голосом страны; «Собеседник» —
+// он говорит на своём, перевод читается по-русски. Услышанное — распознавание (core/listen.js), перевод — без сети
+// (core/translate.js). Реплики — строками, новая сверху; щелчок по строке — перевод ещё раз
+const MIC = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
+let talk = []; // реплики с этим языком (до другого языка): { src, dst, lang } — lang — язык перевода
+let hearing = null; // идёт слушание: { stop, cancel, b }
+
+function talkLine(t) {
+  const b = h("button", "pb-phrase");
+  b.title = "Послушать";
+  b.append(h("div", "pb-ru", t.src), h("div", "pb-foreign", t.dst));
+  b.addEventListener("click", () => {
+    const was = b.classList.contains("speaking");
+    stopPlay();
+    if (was) return;
+    b.classList.add("speaking");
+    speakText(t.dst, t.lang).then(() => b.classList.remove("speaking"));
+  });
+  return b;
+}
+
+function talkSection(pb) {
+  const { box, body } = section("Разговор", false);
+  const row = h("div", "pb-talk");
+  const out = h("div", "pb-own-out");
+  const lines = h("div", "pb-talk-lines");
+  lines.append(...talk.map(talkLine));
+  const who = (label, from, to) => {
+    const b = h("button", "text-btn pb-talk-btn");
+    b.innerHTML = MIC;
+    b.append(label);
+    b.addEventListener("click", async () => {
+      if (hearing?.b === b) { hearing.stop(); return; } // второй щелчок — договорил
+      hearing?.cancel();
+      stopPlay();
+      for (const x of row.children) x.classList.remove("on");
+      b.classList.add("on");
+      const live = h("p", "pb-hint", "Слушаю…");
+      out.replaceChildren(live);
+      const me = hearing = { b, ...listen(from, (t) => { live.textContent = t; }) };
+      try {
+        const src = (await me.done).trim();
+        if (hearing !== me) return;
+        hearing = null;
+        b.classList.remove("on");
+        if (!src) { out.replaceChildren(); return; }
+        live.textContent = `${src} — перевожу…`;
+        const dst = await translate(src, from, to, (f, what) => { live.textContent = `Скачивается ${what} — ${Math.round(f * 100)} %`; });
+        const t = { src, dst, lang: to };
+        talk.unshift(t);
+        out.replaceChildren();
+        const line = talkLine(t);
+        lines.prepend(line);
+        line.click();
+      } catch (e) {
+        if (hearing === me) { hearing = null; b.classList.remove("on"); }
+        out.replaceChildren(h("p", "pb-hint", `Не получилось: ${e.message}`));
+      }
+    });
+    return b;
+  };
+  row.append(who("Я", "ru-RU", pb.lang), who("Собеседник", pb.lang, "ru"));
+  body.append(row, out, lines);
+  return box;
+}
+
 function render() {
   stopPlay();
+  if (hearing) { hearing.cancel(); hearing = null; }
   const lg = current;
   const pb = lg.books.find((b) => b.id === kind) || lg.books[0];
   kind = pb.id;
@@ -298,6 +366,7 @@ function render() {
   list = [];
   // открыты первый раздел и первый с фразами (в «Произношении» одни правила — Грегори не нашёл «Buongiorno»)
   const firstPhrases = pb.sections.findIndex((sec) => sec.items.some((it) => it.foreign));
+  if (canListen() && canTranslate("ru", pb.lang) && canTranslate(pb.lang, "ru")) nodes.push(talkSection(pb));
   if (canTranslate("ru", pb.lang)) nodes.push(ownSection(pb));
   pb.sections.forEach((sec, i) => {
     const { box, body } = section(sec.title, i && i !== firstPhrases);
@@ -364,6 +433,7 @@ function openList() {
 let backTo = null; // { title, go } — откуда открыли разговорник, если не из списка языков
 function openLanguage(key, back = null) {
   backTo = back;
+  if (current !== languages.get(key)) talk = [];
   current = languages.get(key);
   if (!current) return;
   kind = null;
