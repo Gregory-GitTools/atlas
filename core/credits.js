@@ -16,6 +16,7 @@ export const SRC = {
   travel: `Экскурсии, разговорники, альбомы: ${a("https://github.com/Gregory-GitTools/travel-earth", "travel-earth")}`,
   flags: `Флаги: ${a("https://flagcdn.com", "flagcdn")}`,
   translate: `Перевод: ${a("https://github.com/mozilla/translations", "Mozilla Translations")} (MPL-2.0)`,
+  ocr: `Текст со снимка: ${a("https://github.com/naptha/tesseract.js", "Tesseract.js")} (Apache-2.0)`,
 };
 
 const on_ = new Set(); // включённые модули

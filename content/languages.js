@@ -21,6 +21,7 @@ import { setSearchMode, searchMode } from "../core/search.js";
 import { SRC } from "../core/credits.js";
 import { translatorReady, canTranslate, translate } from "../core/translate.js";
 import { canListen, listen } from "../core/listen.js";
+import { canRead, readPhoto } from "../core/read-photo.js";
 import * as settings from "../core/settings.js";
 
 const BACK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>';
@@ -320,6 +321,76 @@ function talkSection(pb) {
   return box;
 }
 
+// камера (ROADMAP «Перевод»): снял вывеску или меню — строки текста рамками на снимке и списком с переводом;
+// щелчок по строке — подсветить её на снимке и прочитать перевод, по рамке — найти строку в списке
+const CAM = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M9 3 7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg>';
+let shot = null; // последний снимок с этим языком (до другого языка): { url, w, h, lines: [{ text, box, ru }] }
+
+function cameraSection(pb) {
+  const { box, body } = section("Камера", !shot);
+  const file = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", hidden: true });
+  file.setAttribute("capture", "environment");
+  const take = h("button", "text-btn pb-talk-btn");
+  take.innerHTML = CAM;
+  take.append("Снять вывеску или меню");
+  take.addEventListener("click", () => { file.value = ""; file.click(); });
+  const out = h("div", "pb-own-out");
+  const view = h("div", "pb-cam");
+  const show = () => {
+    view.replaceChildren();
+    if (!shot) return;
+    const pic = h("div", "pb-cam-pic");
+    const img = Object.assign(document.createElement("img"), { src: shot.url, alt: "" });
+    pic.append(img);
+    const rows = h("div", "pb-talk-lines");
+    const pick = (i, from) => {
+      for (const x of view.querySelectorAll(".on")) x.classList.remove("on");
+      marks[i].classList.add("on");
+      items[i].classList.add("on");
+      if (from === "mark") items[i].scrollIntoView({ block: "nearest", behavior: "smooth" });
+    };
+    const marks = shot.lines.map((l, i) => {
+      const m = h("button", "pb-cam-mark");
+      m.title = l.ru || l.text;
+      const [x0, y0, x1, y1] = l.box;
+      Object.assign(m.style, { left: `${(x0 / shot.w) * 100}%`, top: `${(y0 / shot.h) * 100}%`, width: `${((x1 - x0) / shot.w) * 100}%`, height: `${((y1 - y0) / shot.h) * 100}%` });
+      m.addEventListener("click", () => pick(i, "mark"));
+      return m;
+    });
+    pic.append(...marks);
+    const items = shot.lines.map((l, i) => {
+      const b = talkLine({ src: l.text, dst: l.ru, lang: "ru-RU" });
+      b.addEventListener("click", () => pick(i, "row"));
+      return b;
+    });
+    rows.append(...items);
+    view.append(pic, shot.lines.length ? rows : h("p", "pb-hint", "Текста на снимке не нашлось"));
+  };
+  file.addEventListener("change", async () => {
+    const f = file.files[0];
+    if (!f) return;
+    take.disabled = true;
+    const status = h("p", "pb-hint", "Читаю снимок…");
+    out.replaceChildren(status);
+    try {
+      const got = await readPhoto(f, pb.lang, (p, what) => { status.textContent = what ? `Скачивается ${what} — ${Math.round(p * 100)} %` : "Читаю снимок…"; });
+      if (got.lines.length) {
+        status.textContent = "Перевожу…";
+        const ru = await translate(got.lines.map((l) => l.text), pb.lang, "ru", (p, what) => { status.textContent = `Скачивается ${what} — ${Math.round(p * 100)} %`; });
+        got.lines.forEach((l, i) => { l.ru = ru[i]; });
+      }
+      shot = got;
+      out.replaceChildren();
+      show();
+    } catch (e) {
+      out.replaceChildren(h("p", "pb-hint", `Не получилось: ${e.message}`));
+    } finally { take.disabled = false; }
+  });
+  body.append(take, file, out, view);
+  show();
+  return box;
+}
+
 function render() {
   stopPlay();
   if (hearing) { hearing.cancel(); hearing = null; }
@@ -367,6 +438,7 @@ function render() {
   // открыты первый раздел и первый с фразами (в «Произношении» одни правила — Грегори не нашёл «Buongiorno»)
   const firstPhrases = pb.sections.findIndex((sec) => sec.items.some((it) => it.foreign));
   if (canListen() && canTranslate("ru", pb.lang) && canTranslate(pb.lang, "ru")) nodes.push(talkSection(pb));
+  if (canRead(pb.lang) && canTranslate(pb.lang, "ru")) nodes.push(cameraSection(pb));
   if (canTranslate("ru", pb.lang)) nodes.push(ownSection(pb));
   pb.sections.forEach((sec, i) => {
     const { box, body } = section(sec.title, i && i !== firstPhrases);
@@ -433,7 +505,7 @@ function openList() {
 let backTo = null; // { title, go } — откуда открыли разговорник, если не из списка языков
 function openLanguage(key, back = null) {
   backTo = back;
-  if (current !== languages.get(key)) talk = [];
+  if (current !== languages.get(key)) { talk = []; shot = null; }
   current = languages.get(key);
   if (!current) return;
   kind = null;
@@ -472,7 +544,7 @@ register({
   icon: ICON,
   needs: ["network"],
   sends: "чтение разговорников (GitHub, сайт travel-earth), флаги (flagcdn)",
-  credits: [SRC.travel, SRC.flags, SRC.translate],
+  credits: [SRC.travel, SRC.flags, SRC.translate, SRC.ocr],
   column: {
     // кнопка раздела — панель со списком языков (пока грузится — «Загрузка…»)
     home: () => { openList(); return load().then(() => isOpen("languages") && !current && openList()); },

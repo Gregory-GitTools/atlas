@@ -56,6 +56,29 @@ export default async function ({ check, run, shot, sleep, want }) {
   check("переводчик: «Разговор» — «Я» по-русски → язык страны, «Собеседник» → по-русски, новая сверху", talk.buttons?.[0] === "Я" && talk.on && talk.off
     && talk.sameWidth && talk.lines?.length === 2 && talk.lines[1][0] === "Где вокзал?" && !/[а-яё]/i.test(talk.lines[1][1])
     && talk.lines[0][0] === "Tänan, väga maitsev!" && /[а-яё]/i.test(talk.lines[0][1]), JSON.stringify(talk));
+  // камера: «снимок» — нарисованная вывеска с эстонским текстом; строки — рамками на снимке и списком с переводом
+  const cam = await run(`(async () => { const wait = async (f, n = 300) => { for (let i = 0; i < n && !f(); i++) await new Promise((r) => setTimeout(r, 200)); return f(); };
+    const take = [...document.querySelectorAll('[data-panel="languages"] .pb-talk-btn')].find((b) => /вывеск/.test(b.textContent));
+    if (!take) return { button: false };
+    take.closest(".pb-section").querySelector(".pb-sec-title").click();
+    const c = Object.assign(document.createElement("canvas"), { width: 900, height: 360 });
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 900, 360); g.fillStyle = "#000"; g.font = "bold 64px Arial";
+    g.fillText("Apteek", 60, 120); g.fillText("Avatud iga päev", 60, 260);
+    const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+    const input = take.parentElement.querySelector('input[type=file]');
+    const dt = new DataTransfer(); dt.items.add(new File([blob], "silt.png", { type: "image/png" })); input.files = dt.files;
+    input.dispatchEvent(new Event("change"));
+    const t0 = performance.now();
+    await wait(() => document.querySelector(".pb-cam-pic") || /Не получилось/.test(take.parentElement.textContent));
+    const rows = [...document.querySelectorAll(".pb-cam .pb-phrase")].map((b) => [b.querySelector(".pb-ru").textContent, b.querySelector(".pb-foreign").textContent]);
+    const marks = document.querySelectorAll(".pb-cam-mark");
+    marks[1]?.click();
+    return { button: true, ms: Math.round(performance.now() - t0), rows, marks: marks.length, picked: document.querySelectorAll(".pb-cam .pb-phrase.on").length,
+      msg: take.parentElement.querySelector(".pb-own-out").textContent }; })()`);
+  await run(`document.querySelector(".pb-cam")?.closest(".pb-section").scrollIntoView({ block: "start" }); true`);
+  await shot("98-translate-camera");
+  check("переводчик: «Камера» — строки со снимка рамками и списком с переводом на русский", cam.button && cam.rows?.length === 2 && cam.marks === 2
+    && /apteek/i.test(cam.rows[0][0]) && /аптек/i.test(cam.rows[0][1]) && /[а-яё]/i.test(cam.rows[1][1]) && cam.picked === 1, JSON.stringify(cam));
   await run(`document.querySelector('[data-panel="languages"] .panel-btn[title=Закрыть]')?.click(); true`);
 
   // флажок у поездки
