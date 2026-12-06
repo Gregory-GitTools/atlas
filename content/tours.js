@@ -13,7 +13,7 @@
 // находился в США, «Castel Sant'Angelo» — под Риети); «широта, долгота» — как есть
 import { register } from "../core/modules.js";
 import { createPanel, isOpen, homeList } from "../core/panel.js";
-import { repoFiles, repoText } from "../core/repo.js";
+import { repoFiles, repoText, repoFile, repoEditUrl, repoNewUrl, repoRefresh } from "../core/repo.js";
 import { speakText, stopSpeech } from "../core/speech.js";
 import { countryCode, flagUrl } from "../core/flags.js";
 import { emit, on } from "../core/events.js";
@@ -28,6 +28,10 @@ const MAP_D = "M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 
 const ICON = svg(MAP_D);
 const SPEAK = svg("M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z", 18);
 const BACK = svg("M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z", 20);
+const EDIT = svg("M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z", 20);
+const HELP = svg("M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z", 18);
+const COPY = svg("M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z", 20);
+const ADD = svg("M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z", 20);
 // значки групп экскурсий (из travel-earth): по стране, город, гастро, развлечения, иначе капля
 const GROUPS = {
   country: { words: ["по стране", "страна", "по региону", "регион"], d: MAP_D },
@@ -212,13 +216,35 @@ function load(c) {
   if (c) ctx = c;
   loading ??= (async () => {
     const files = (await repoFiles("Экскурсии")).filter((f) => /\.(md|txt)$/i.test(f.name) && !f.path.split("/").some((p) => p.startsWith("_")));
+    // заново (после правки) — неизменённые остаются как были, с уже найденными местами
+    const next = new Map();
     await Promise.all(files.map(async (f) => {
+      const was = tours.get(f.path);
+      if (was?.sha === f.sha) { next.set(f.path, was); return; }
       const text = await repoText(f).catch(() => "");
-      if (text) tours.set(f.path, { id: f.path, path: f.path, ...parse(text, f.name) });
+      if (text) next.set(f.path, { id: f.path, path: f.path, sha: f.sha, ...parse(text, f.name) });
+      else if (was) next.set(f.path, was);
     }));
+    tours.clear();
+    for (const [k, t] of next) tours.set(k, t);
   })();
   return loading;
 }
+
+// правка файла на GitHub (ROADMAP «Экскурсии: правка файла»): вернулись во вкладку Atlas в течение получаса —
+// экскурсии заново; открытая экскурсия — уже исправленная
+let edited = 0;
+const editOn = (url) => { edited = Date.now(); window.open(url, "_blank", "noopener"); };
+async function reload() {
+  await repoRefresh();
+  loading = null;
+  await load();
+  if (openTour) {
+    const t = tours.get(openTour.id);
+    if (t && t !== openTour) { stopPlay(); openTour = t; renderTour(); drawTour(); findHomes(); }
+  } else if (isOpen("tours") && !helpShown) { renderList(currentCountry); drawTour(); findHomes(); }
+}
+addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - edited < 30 * 60e3) reload().catch(() => {}); });
 const countries = () => {
   const by = new Map();
   for (const t of tours.values()) { const c = countryOf(t); by.set(c, (by.get(c) || 0) + 1); }
@@ -350,6 +376,7 @@ function tourRow(t) {
 
 // список: экскурсии страны или найденные (query) по всем странам
 function renderList(country, query = "") {
+  helpShown = false;
   stopPlay();
   closeTourMap();
   currentCountry = country ?? currentCountry;
@@ -423,6 +450,7 @@ function updateFoldAll() {
 function renderTour() {
   const t = openTour;
   if (!t) return;
+  helpShown = false;
   panel.setTitle(t.title);
   const nodes = [];
   const bar = h("div", "pb-bar");
@@ -435,9 +463,10 @@ function renderTour() {
     for (const x of secs) x.classList.toggle("shut", open);
     updateFoldAll();
   });
-  const left = h("div", "tr-bar-left");
+  const left = h("div", "tr-bar-left"), right = h("div", "tr-bar-right");
   left.append(back, playerBar);
-  bar.append(left, foldAllBtn);
+  right.append(btn(EDIT, "Править файл (GitHub)", () => editOn(repoEditUrl(t.path))), foldAllBtn);
+  bar.append(left, right);
   nodes.push(bar);
 
   // об экскурсии
@@ -483,6 +512,81 @@ function renderTour() {
   updateFoldAll();
   markSelected();
 }
+
+// ---------- справка по формату (ROADMAP «Экскурсии: справка по формату») ----------
+// Разделы промта «Экскурсии/_Промт — как написать экскурсию.md» (тот же, что дают ChatGPT) — формат в одном
+// месте, справка не расходится с ним; кнопки: промт целиком — в буфер обмена, новая экскурсия — на GitHub
+const PROMPT = "Экскурсии/_Промт — как написать экскурсию.md";
+const TEMPLATE = `# Название — коротко о главном
+Регион: Город, Страна
+Страна:
+Город:
+Тип: город
+Теги:
+Источники:
+- Название — https://
+
+Идея: 3–6 предложений — зачем ехать и что главное.
+
+## Первая остановка
+Место: 59.4370, 24.7536
+Особенности:
+- что посмотреть
+Справка: 3–6 предложений — её можно послушать.
+`;
+let helpShown = false;
+const plain = (s) => s.replace(/\*\*|`/g, "");
+function mdInto(body, lines) {
+  let ul = null, pre = null;
+  for (const raw of lines) {
+    const l = raw.trimEnd();
+    if (l.startsWith("```")) { ul = null; if (pre) { body.append(pre); pre = null; } else pre = h("pre", "tr-help-pre"); continue; }
+    if (pre) { pre.textContent += (pre.textContent ? "\n" : "") + l; continue; }
+    if (/^\s*-\s/.test(l)) {
+      if (!ul) { ul = h("ul", "tr-features"); body.append(ul); }
+      ul.append(h("li", "", plain(l.replace(/^\s*-\s/, ""))));
+      continue;
+    }
+    ul = null;
+    if (l) body.append(h("p", "pb-idea", plain(l)));
+  }
+}
+async function renderHelp() {
+  helpShown = true;
+  panel.setTitle("Формат экскурсии");
+  const bar = h("div", "pb-bar"), right = h("div", "tr-bar-right");
+  bar.append(btn(BACK, "Назад", () => (openTour ? renderTour() : renderList(currentCountry))));
+  let prompt = "";
+  const copy = btn(COPY, "Скопировать промт для ИИ (ChatGPT и др.)", () => navigator.clipboard?.writeText(prompt).then(() => {
+    copy.classList.add("on");
+    setTimeout(() => copy.classList.remove("on"), 1500);
+  }).catch(() => {}));
+  copy.disabled = true;
+  right.append(copy, btn(ADD, "Новая экскурсия (GitHub)", () => editOn(repoNewUrl("Экскурсии", "Новая экскурсия.md", TEMPLATE))));
+  bar.append(right);
+  panel.body.replaceChildren(bar);
+  panel.body.scrollTop = 0;
+  const f = await repoFile(PROMPT);
+  const text = f ? await repoText(f).catch(() => "") : "";
+  if (!helpShown) return;
+  if (!text) { panel.body.append(h("p", "pb-hint", "Справка не загрузилась — нет сети")); return; }
+  prompt = text.split(/^---\s*$/m).slice(1).join("---").trim();
+  copy.disabled = !prompt;
+  // разделы «## …» — кроме образцов в ``` (там «## Остановка» — часть примера)
+  const parts = [];
+  let fence = false;
+  for (const l of prompt.split(/\r?\n/)) {
+    if (l.startsWith("```")) fence = !fence;
+    if (!fence && l.startsWith("## ")) parts.push({ title: l.slice(3).trim(), lines: [] });
+    else parts.at(-1)?.lines.push(l);
+  }
+  parts.filter((p) => !/^Тема/.test(p.title)).forEach((p, i) => {
+    const s = section(p.title, { shut: i > 0 });
+    mdInto(s.body, p.lines);
+    panel.body.append(s.box);
+  });
+}
+panel.addButton(HELP, "Формат файла экскурсии", () => (helpShown ? (openTour ? renderTour() : renderList(currentCountry)) : renderHelp()));
 
 function markSelected() {
   for (const box of panel.body.querySelectorAll(".tr-section[data-n]")) {

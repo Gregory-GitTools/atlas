@@ -291,6 +291,25 @@ export default async function ({ back, check, clickAt, closeLayers, exitMode, fa
     await sleep(800);
     check("экскурсии: аудиогид запускается", (await run(`${ts}.playing`)) === -1 && /Вступление/.test(await run(`document.querySelector(".pb-player-label").textContent`)));
     await run(`document.querySelector(".pb-player .pb-btn:nth-child(4)").click(); true`);
+    // правка файла и справка по формату: редактор GitHub в новой вкладке, вернулись — экскурсия заново; справка —
+    // разделы промта, кнопки «промт в буфер» и «новая экскурсия»; хэш файла сайта совпал — GitHub API не нужен
+    const ed = await run(`(async () => { const urls = []; const was = window.open; window.open = (u) => { urls.push(u); return null; };
+      const tp = document.querySelector('[data-panel="tours"]'), title = ${ts}.open;
+      tp.querySelector('.pb-bar .pb-btn[title^="Править файл"]').click();
+      dispatchEvent(new Event("visibilitychange")); await new Promise((r) => setTimeout(r, 2500));
+      const back = { open: ${ts}.open, sections: tp.querySelectorAll(".tr-section").length };
+      tp.querySelector('.panel-head [title="Формат файла экскурсии"]').click();
+      for (let i = 0; i < 40 && !tp.querySelector(".tr-help-pre"); i++) await new Promise((r) => setTimeout(r, 250));
+      const help = { head: tp.querySelector(".panel-title")?.textContent, secs: [...tp.querySelectorAll(".tr-sec-title")].map((b) => b.textContent),
+        pre: tp.querySelectorAll(".tr-help-pre").length, copy: !tp.querySelector('.pb-btn[title^="Скопировать промт"]').disabled };
+      tp.querySelector('.pb-btn[title^="Новая экскурсия"]').click();
+      tp.querySelector('.pb-bar .pb-btn[title="Назад"]').click();
+      window.open = was;
+      return { urls, title, back, help, after: ${ts}.open, blobs: performance.getEntriesByType("resource").filter((e) => e.name.includes("/git/blobs/")).length }; })()`);
+    check("экскурсии: правка файла на GitHub, справка по формату, новая экскурсия",
+      /^https:\/\/github\.com\/Gregory-GitTools\/travel-earth\/edit\/main\/%D0%AD/.test(ed.urls[0] || "") && /\/new\/main\/.+filename=/.test(ed.urls[1] || "")
+      && ed.back.open === ed.title && ed.back.sections > 3 && ed.help.head === "Формат экскурсии" && ed.help.secs.includes("Шапка файла") && ed.help.secs.includes("Остановки")
+      && !ed.help.secs.some((s) => /^Тема/.test(s)) && ed.help.pre >= 2 && ed.help.copy && ed.after === ed.title && ed.blobs === 0, JSON.stringify(ed));
     // слайд-шоу аудиогида: сначала свои снимки рядом (от «Моих альбомов», photos-near-wanted), потом Commons; «Мои альбомы» отвечают
     // и без снимков рядом — пустым списком (точка в океане)
     const mySlides = await run(`(async () => { const ev = await import("./core/events.js"), t = await import("./content/tours.js");

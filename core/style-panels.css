@@ -352,11 +352,24 @@
   letter-spacing: 0.04em;
 }
 
-.tr-bar-left {
+.tr-bar-left,
+.tr-bar-right {
   display: flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
+}
+
+/* справка по формату экскурсии: образец файла */
+.tr-help-pre {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 7%, var(--panel));
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .tr-sec-head {
