@@ -19,6 +19,8 @@ import { emit, on } from "../core/events.js";
 import { PLAYER } from "../core/player.js";
 import { setSearchMode, searchMode } from "../core/search.js";
 import { SRC } from "../core/credits.js";
+import { translatorReady, canTranslate, translate } from "../core/translate.js";
+import * as settings from "../core/settings.js";
 
 const BACK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>';
 const ICON = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="m12.87 15.07-2.54-2.51.03-.03A17.52 17.52 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7 1.62-4.33L19.12 17h-3.24z"/></svg>';
@@ -71,6 +73,7 @@ let loading = null, current = null, kind = null;
 
 function load() {
   loading ??= (async () => {
+    const ready = translatorReady(); // есть ли переводчик — до первого показа, чтобы «Свои фразы» не появлялись потом
     const files = (await repoFiles("Языки")).filter((f) => /\.(md|txt)$/i.test(f.name));
     languages.clear();
     await Promise.all(files.map(async (f) => {
@@ -87,6 +90,7 @@ function load() {
       const withCountry = lg.books.find((b) => b.countries.length) || lg.books[0];
       lg.flag = langFlag(withCountry.countries, withCountry.lang);
     }));
+    await ready;
   })();
   return loading;
 }
@@ -181,6 +185,74 @@ function section(title, shut) {
   return { box, body };
 }
 
+// фраза — кнопка: щелчок читает её голосом языка; в разделе (box) — она и в плеере «все подряд»
+function phrase(it, lang, box = null, sec = "") {
+  const b = h("button", "pb-phrase");
+  b.title = "Послушать";
+  const ru = h("div", "pb-ru");
+  if (it.who) ru.append(h("b", "", `${it.who}: `));
+  ru.append(it.ru);
+  b.append(ru, h("div", "pb-foreign", it.foreign));
+  if (it.say) b.append(h("div", "pb-say", it.say));
+  const idx = box ? list.push({ it, b, box, sec }) - 1 : -1;
+  b.addEventListener("click", () => {
+    if (play && idx >= 0) { play.i = idx; play.paused = false; stopSpeech(); step(); return; }
+    // повторный щелчок по звучащей — стоп
+    const was = b.classList.contains("speaking");
+    stopPlay();
+    if (was) return;
+    b.classList.add("speaking");
+    speakText(it.foreign, lang).then(() => b.classList.remove("speaking"));
+  });
+  return b;
+}
+
+// свои фразы (ROADMAP «Переводчик»): написать по-русски — перевод на язык страны без сети (core/translate.js),
+// послушать, сохранить. Сохранённые — у языка (во всех вкладках), их читает и плеер «все подряд»
+const ownKey = (lang) => `phrases.own.${lang}`;
+const ownList = (lang) => settings.get(ownKey(lang), []);
+const CROSS = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
+// список изменился — нарисовать заново там же, где был
+const redraw = () => { const top = panel.body.scrollTop; render(); panel.body.scrollTop = top; };
+let ownOpen = null; // раздел раскрыли или свернули сами — так и остаётся (до другого языка); иначе раскрыт, если есть свои
+
+function ownSection(pb) {
+  const saved = ownList(pb.lang);
+  const { box, body } = section("Свои фразы", !(ownOpen ?? saved.length > 0));
+  box.querySelector(".pb-sec-title").addEventListener("click", () => { ownOpen = !box.classList.contains("shut"); });
+  const row = h("div", "pb-own");
+  const input = Object.assign(document.createElement("input"), { type: "text", className: "pb-own-input", placeholder: "По-русски" });
+  const go = h("button", "text-btn", "Перевести");
+  const out = h("div", "pb-own-out");
+  const run = async () => {
+    const ru = input.value.trim();
+    if (!ru || go.disabled) return;
+    go.disabled = true;
+    const status = h("p", "pb-hint", "Перевожу…");
+    out.replaceChildren(status);
+    try {
+      const foreign = await translate(ru, "ru", pb.lang, (f, what) => { status.textContent = `Скачивается ${what} — ${Math.round(f * 100)} %`; });
+      const it = { ru, foreign };
+      const keep = h("button", "text-btn", "Сохранить");
+      keep.addEventListener("click", () => { settings.set(ownKey(pb.lang), [...ownList(pb.lang), it]); redraw(); });
+      out.replaceChildren(phrase(it, pb.lang), keep);
+    } catch (e) {
+      out.replaceChildren(h("p", "pb-hint", `Не перевелось: ${e.message}`));
+    } finally { go.disabled = false; }
+  };
+  go.addEventListener("click", run);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+  row.append(input, go);
+  body.append(row, out);
+  saved.forEach((it, i) => {
+    const item = h("div", "pb-own-item");
+    const del = btn(CROSS, "Удалить фразу", () => { settings.set(ownKey(pb.lang), ownList(pb.lang).filter((_, j) => j !== i)); redraw(); });
+    item.append(phrase(it, pb.lang, box, "Свои фразы"), del);
+    body.append(item);
+  });
+  return box;
+}
+
 function render() {
   stopPlay();
   const lg = current;
@@ -226,30 +298,13 @@ function render() {
   list = [];
   // открыты первый раздел и первый с фразами (в «Произношении» одни правила — Грегори не нашёл «Buongiorno»)
   const firstPhrases = pb.sections.findIndex((sec) => sec.items.some((it) => it.foreign));
+  if (canTranslate("ru", pb.lang)) nodes.push(ownSection(pb));
   pb.sections.forEach((sec, i) => {
     const { box, body } = section(sec.title, i && i !== firstPhrases);
     for (const it of sec.items) {
       if (it.sub) { body.append(h("div", "pb-sub", it.sub)); continue; }
       if (it.note) { body.append(h("p", "pb-note", it.note)); continue; }
-      const b = h("button", "pb-phrase");
-      b.title = "Послушать";
-      const ru = h("div", "pb-ru");
-      if (it.who) ru.append(h("b", "", `${it.who}: `));
-      ru.append(it.ru);
-      b.append(ru, h("div", "pb-foreign", it.foreign));
-      if (it.say) b.append(h("div", "pb-say", it.say));
-      const idx = list.push({ it, b, box, sec: sec.title }) - 1;
-      b.addEventListener("click", () => {
-        if (play) { play.i = idx; play.paused = false; stopSpeech(); step(); return; }
-        // повторный щелчок по звучащей — стоп
-        const was = b.classList.contains("speaking");
-        stopSpeech();
-        for (const x of panel.body.querySelectorAll(".speaking")) x.classList.remove("speaking");
-        if (was) return;
-        b.classList.add("speaking");
-        speakText(it.foreign, pb.lang).then(() => b.classList.remove("speaking"));
-      });
-      body.append(b);
+      body.append(phrase(it, pb.lang, box, sec.title));
     }
     nodes.push(box);
   });
@@ -312,6 +367,7 @@ function openLanguage(key, back = null) {
   current = languages.get(key);
   if (!current) return;
   kind = null;
+  ownOpen = null;
   render();
   panel.open();
   setSearchMode(MODE);
@@ -346,7 +402,7 @@ register({
   icon: ICON,
   needs: ["network"],
   sends: "чтение разговорников (GitHub, сайт travel-earth), флаги (flagcdn)",
-  credits: [SRC.travel, SRC.flags],
+  credits: [SRC.travel, SRC.flags, SRC.translate],
   column: {
     // кнопка раздела — панель со списком языков (пока грузится — «Загрузка…»)
     home: () => { openList(); return load().then(() => isOpen("languages") && !current && openList()); },

@@ -283,6 +283,39 @@
   font-size: 12px;
 }
 
+/* свои фразы: строка «по-русски» + «Перевести», перевод, сохранённые — с крестиком справа */
+.pb-own,
+.pb-own-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pb-own-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pb-own-out {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.pb-own-out:empty {
+  display: none;
+}
+
 .pb-source a {
   color: var(--accent);
 }

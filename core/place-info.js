@@ -11,6 +11,7 @@ import { uiLanguage } from "./labels.js";
 import { emit } from "./events.js";
 import { SRC } from "./credits.js";
 import { track, anyOpen as popupOpen, closeAll, ownHit, clicksCaptured } from "./popups.js";
+import { translatorReady, canTranslate, translate } from "./translate.js";
 
 register({
   id: "core/place-info",
@@ -90,7 +91,7 @@ async function wiki(tags) {
   if (!title) return null;
   const res = await fetch(`https://${site}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`);
   const s = res.ok ? await res.json() : null;
-  return s?.extract ? { text: s.extract, url: s.content_urls?.desktop?.page } : null;
+  return s?.extract ? { text: s.extract, url: s.content_urls?.desktop?.page, site } : null;
 }
 
 // ссылки из тегов OSM: ключи, подпись, адрес для «голого» имени в соцсети
@@ -109,6 +110,30 @@ const linkRow = (href, text) => {
   return row;
 };
 
+// статья не на языке интерфейса (нашлась только английская) — «Перевести» без сети (core/translate.js);
+// после перевода та же кнопка возвращает оригинал
+function translateRow(el, text, from) {
+  const to = uiLanguage();
+  if (!canTranslate(from, to)) return null;
+  const row = h("popup-row popup-translate", "");
+  const b = h("text-btn", "Перевести", "button"), note = h("popup-note", "", "span");
+  let done = null, shown = false;
+  b.addEventListener("click", async () => {
+    if (done) { shown = !shown; el.textContent = shown ? done : text; b.textContent = shown ? "Оригинал" : "Перевести"; return; }
+    b.disabled = true;
+    try {
+      done = await translate(text, from, to, (f, what) => { note.textContent = `Скачивается ${what} — ${Math.round(f * 100)} %`; });
+      note.textContent = "";
+      shown = true;
+      el.textContent = done;
+      b.textContent = "Оригинал";
+    } catch (e) { note.textContent = `Не перевелось: ${e.message}`; }
+    b.disabled = false;
+  });
+  row.append(b, note);
+  return row;
+}
+
 export async function featureContent(f) {
   const p = f.properties;
   const name = p[`name:${uiLanguage()}`] || p.name;
@@ -122,9 +147,12 @@ export async function featureContent(f) {
   // в тайлах названия нет (станция канатки из QLever…) — берётся из OSM (Грегори 2026-11-15: «названия не везде»)
   const own = !name && (tags[`name:${uiLanguage()}`] || tags.name);
   if (own) { box.firstElementChild.textContent = own; if (kind) box.append(h("popup-sub", kind)); }
-  const about = await withTimeout(wiki(tags).catch(() => null), 2500, null);
+  const [about] = await Promise.all([withTimeout(wiki(tags).catch(() => null), 2500, null), withTimeout(translatorReady(), 1500, null)]);
   if (about) {
-    box.append(h("popup-wiki", about.text));
+    const text = h("popup-wiki", about.text);
+    box.append(text);
+    const tr = about.site !== uiLanguage() && translateRow(text, about.text, about.site);
+    if (tr) box.append(tr);
     if (about.url) box.append(linkRow(about.url, "Википедия"));
   } else if (tags.description) box.append(h("popup-wiki", tags.description));
   const rows = [

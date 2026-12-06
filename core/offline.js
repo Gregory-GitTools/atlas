@@ -35,8 +35,9 @@ export const tileKey = (u) => u.replace(/^(https:\/\/tiles\.openfreemap\.org\/pl
 
 export const trips = () => settings.get("trips", []);
 // флажки состава пакета: экскурсии (места остановок и снимки слайд-шоу) и разговорники; по умолчанию — да
+// переводчик (около 100 МБ) — только по флажку
 export const tripWants = () => ({ tours: settings.get("trip.tours") ?? true, phrases: settings.get("trip.phrases") ?? true,
-  photos: modules().some((m) => m.group === "photo" && m.active) });
+  translate: settings.get("trip.translate") ?? false, photos: modules().some((m) => m.group === "photo" && m.active) });
 // район будущего пакета: видимое на карте или прямоугольник вокруг маршрута
 export const areaBox = (map, line = null) => (line ? lineBox(line) : viewBox(map));
 // уже скачанные пакеты, которые задевает район box — их заменит новый
@@ -193,9 +194,9 @@ async function placeName(map, at = null) {
     const j = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=ru&lat=${c.lat.toFixed(4)}&lon=${c.lng.toFixed(4)}`, { signal: ctl.signal }).then((r) => r.json());
     const a = j.address || {};
     const name = a.city || a.town || a.village || a.municipality || a.county || a.state;
-    if (name) return { title: a.country && name !== a.country ? `${name}, ${a.country}` : name, country: a.country || "" };
+    if (name) return { title: a.country && name !== a.country ? `${name}, ${a.country}` : name, country: a.country || "", code: a.country_code || "" };
   } catch { /* без названия */ }
-  return { title: `Район ${c.lat.toFixed(2)}, ${c.lng.toFixed(2)}`, country: "" };
+  return { title: `Район ${c.lat.toFixed(2)}, ${c.lng.toFixed(2)}`, country: "", code: "" };
 }
 
 let job = null; // идёт скачивание: { done, total, stop }
@@ -233,6 +234,19 @@ async function tripVoice(onProgress) {
   const ok = await piper.download(id, (f, what) => { job.phase = `Скачивается ${what} — ${Math.round(f * 100)} %`; onProgress?.(); }).catch(() => false);
   job.phase = "";
   return ok ? name : "";
+}
+
+// переводчик с русского на язык страны района и обратно (core/translate.js) — тоже общий, в «Месте на
+// устройстве»; язык страны — главный язык по её коду (EE → et). Вернуть название языка или ""
+async function tripTranslator(code, onProgress) {
+  let lang = "";
+  try { lang = new Intl.Locale("und", { region: code.toUpperCase() }).maximize().language; } catch { return ""; }
+  const tr = await import("./translate.js");
+  if (!(await tr.translatorReady()) || !tr.canTranslate("ru", lang) || !tr.canTranslate(lang, "ru")) return "";
+  const step = (f, what) => { job.phase = `Скачивается переводчик (${what}) — ${Math.round(f * 100)} %`; onProgress?.(); };
+  const ok = await tr.download("ru", lang, step).then(() => tr.download(lang, "ru", step)).catch(() => false);
+  job.phase = "";
+  return ok ? tr.langName(lang) : "";
 }
 
 // скачать видимый район (line — полосу вдоль маршрута); onProgress() — после каждой порции;
@@ -282,11 +296,13 @@ export async function downloadArea(map, onProgress, line = null, replace = []) {
     if (job.stopped) { await dropKeys(keys); return null; }
     const voice = await tripVoice(onProgress);
     if (job.stopped) { await dropKeys(keys); return null; }
+    const translator = want.translate && place.code ? await tripTranslator(place.code, onProgress) : "";
+    if (job.stopped) { await dropKeys(keys); return null; }
     const id = Date.now().toString(36);
     await cacheSet(`trip/${id}`, [...keys, ...extra.kept.map((k) => `idb:${k}`)]);
     // состав — для строки в списке: что вошло (карта, высоты, спуски, экскурсии, разговорники)
     const dem = keys.some((k) => k.includes("elevation-tiles-prod")), style = currentBasemap();
-    const parts = [`карта «${style.name || style.title || "карта"}»`, dem && "высоты (тени, горизонтали)", ...extra.parts, want.tours && "экскурсии", extra.slides > 0 && "снимки экскурсий", want.phrases && "разговорники"].filter(Boolean);
+    const parts = [`карта «${style.name || style.title || "карта"}»`, dem && "высоты (тени, горизонтали)", ...extra.parts, want.tours && "экскурсии", extra.slides > 0 && "снимки экскурсий", want.phrases && "разговорники", translator && `переводчик (${translator})`].filter(Boolean);
     const item = { id, title, country, box, route: !!line, tiles: keys.length, bytes, failed, texts: extra.files, tours: extra.tours, slides: extra.slides, voice, parts, saved: new Date().toISOString() };
     settings.set("trips", [...trips(), item]);
     for (const old of replace) if (old.id !== id) await removeTrip(old.id);

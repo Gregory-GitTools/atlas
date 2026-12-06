@@ -2,7 +2,7 @@
 // Поднимает свой сервер на свободном порту, открывает приложение в Chrome без окна (headless),
 // включает и выключает каждый модуль из реестра, открывает панели, снимает экраны в test-output/
 // и собирает ошибки. Код выхода 1 — если были ошибки. Только встроенное в Node, без пакетов.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -51,10 +51,23 @@ const toPy = (req, res) => {
   req.pipe(out);
 };
 
+// переводчик (core/translate.js): сайта моделей ещё может не быть — модели ru ↔ et собираются один раз во временную
+// папку (tools/translate-models.mjs, ~100 МБ с сайта Mozilla), страница берёт их отсюда, /_translate/
+const TR_DIR = path.join(os.tmpdir(), "atlas-translate-models");
+if (want("core/translate") && !fs.existsSync(path.join(TR_DIR, "index.json")))
+  spawnSync(process.execPath, [path.join(ROOT, "tools", "translate-models.mjs"), TR_DIR, "et"], { stdio: "inherit" });
+
 // статический сервер
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
 const server = http.createServer((req, res) => {
   if (PY && req.url.startsWith("/__")) { toPy(req, res); return; }
+  if (req.url.startsWith("/_translate/")) {
+    const f = path.join(TR_DIR, path.basename(new URL(req.url, "http://x").pathname));
+    if (!fs.existsSync(f)) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { "content-type": f.endsWith(".json") ? "application/json" : "application/octet-stream", "content-length": fs.statSync(f).size });
+    fs.createReadStream(f).pipe(res);
+    return;
+  }
   const file = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
   const target = fs.existsSync(file) && fs.statSync(file).isDirectory() ? path.join(file, "index.html") : file;
   if (!target.startsWith(ROOT) || !fs.existsSync(target)) { res.writeHead(404).end(); return; }
@@ -133,6 +146,8 @@ if (CAR) {
   await send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (Linux; Android 10; ISUDAR) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/113.0.0.0 Safari/537.36 wv" });
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 }
+// переводчик — с моделями из TR_DIR (до загрузки страницы: сайт моделей программа спрашивает при запуске)
+if (want("core/translate")) await send("Page.enable"), await send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("atlas.translate.host", ${JSON.stringify(JSON.stringify(url + "_translate/"))})` });
 await send("Page.navigate", { url });
 const report = [];
 let lastCheck = "";
@@ -1366,6 +1381,8 @@ try {
   await (await import("./tests/music.mjs")).default({ PHONE, back, check, closeLayers, closePlayerDrum, exitMode, files, items, mods, playerKey, run, search, shot, sleep, want });
 
   await (await import("./tests/tracks.mjs")).default({ PHONE, acts, back, check, closeLayers, empty, exitMode, flat, found, here, http, idle, itemFor, items, left, mods, moved, n2, nav, near, none, off, openLayers, run, saved, send, shot, sleep, start, want });
+
+  await (await import("./tests/translate.mjs")).default({ check, run, shot, sleep, want });
 
   await (await import("./tests/layers.mjs")).default({ CAR, PHONE, W, back, basemaps, check, clickAt, closeLayers, dark, exitMode, far, globe, idle, itemFor, items, left, lit, mods, nav, near, none, off, openLayers, picked, run, send, settingsToggle, shot, sleep, start, top, url, view, want });
 
