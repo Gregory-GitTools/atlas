@@ -71,6 +71,7 @@ let loading = null, current = null, kind = null;
 function load() {
   loading ??= (async () => {
     const files = (await repoFiles("Языки")).filter((f) => /\.(md|txt)$/i.test(f.name));
+    languages.clear();
     await Promise.all(files.map(async (f) => {
       const text = await repoText(f).catch(() => "");
       if (!text) return;
@@ -320,6 +321,12 @@ function openLanguage(key, back = null) {
 const list4others = () => [...languages.values()].map((lg) => ({ key: lg.key, name: lg.name,
   countries: [...new Set(lg.books.flatMap((b) => b.countries))] }));
 on("languages-wanted", () => load().then(() => emit("languages", list4others())), { replay: false });
+// своя папка сменилась (core/repo.js) — разговорники заново; открыт список — он же, уже новый
+on("repo-changed", () => {
+  if (!loading) return;
+  loading = null;
+  load().then(() => { emit("languages", list4others()); if (isOpen("languages") && !current) openList(); }).catch(() => {});
+}, { replay: false });
 on("language-open", ({ key, back }) => load().then(() => openLanguage(key, back)), { replay: false });
 
 panel.onClose(() => {

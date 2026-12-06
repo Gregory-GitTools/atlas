@@ -13,7 +13,7 @@
 // находился в США, «Castel Sant'Angelo» — под Риети); «широта, долгота» — как есть
 import { register } from "../core/modules.js";
 import { createPanel, isOpen, homeList } from "../core/panel.js";
-import { repoFiles, repoText, repoFile, repoEditUrl, repoNewUrl, repoRefresh } from "../core/repo.js";
+import { repoFiles, repoText, repoFile, repoEditUrl, repoNewUrl, repoRefresh, ownFolder } from "../core/repo.js";
 import { speakText, stopSpeech } from "../core/speech.js";
 import { countryCode, flagUrl } from "../core/flags.js";
 import { emit, on } from "../core/events.js";
@@ -222,7 +222,7 @@ function load(c) {
       const was = tours.get(f.path);
       if (was?.sha === f.sha) { next.set(f.path, was); return; }
       const text = await repoText(f).catch(() => "");
-      if (text) next.set(f.path, { id: f.path, path: f.path, sha: f.sha, ...parse(text, f.name) });
+      if (text) next.set(f.path, { id: f.path, path: f.path, sha: f.sha, own: !!f.own, ...parse(text, f.name) });
       else if (was) next.set(f.path, was);
     }));
     tours.clear();
@@ -235,8 +235,8 @@ function load(c) {
 // экскурсии заново; открытая экскурсия — уже исправленная
 let edited = 0;
 const editOn = (url) => { edited = Date.now(); window.open(url, "_blank", "noopener"); };
-async function reload() {
-  await repoRefresh();
+async function reload(fresh) {
+  if (fresh) await repoRefresh(); // дерево GitHub — только после правки там (60 запросов в час)
   loading = null;
   await load();
   if (openTour) {
@@ -244,7 +244,13 @@ async function reload() {
     if (t && t !== openTour) { stopPlay(); openTour = t; renderTour(); drawTour(); findHomes(); }
   } else if (isOpen("tours") && !helpShown) { renderList(currentCountry); drawTour(); findHomes(); }
 }
-addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - edited < 30 * 60e3) reload().catch(() => {}); });
+// своя папка (core/repo.js): вернулись во вкладку — файлы с диска заново (правили в блокноте); сменили папку — тоже
+addEventListener("visibilitychange", async () => {
+  if (document.visibilityState !== "visible" || !loading) return;
+  const fresh = Date.now() - edited < 30 * 60e3;
+  if (fresh || (await ownFolder())?.ok) reload(fresh).catch(() => {});
+});
+on("repo-changed", () => loading && reload(false).catch(() => {}), { replay: false });
 const countries = () => {
   const by = new Map();
   for (const t of tours.values()) { const c = countryOf(t); by.set(c, (by.get(c) || 0) + 1); }
@@ -465,7 +471,10 @@ function renderTour() {
   });
   const left = h("div", "tr-bar-left"), right = h("div", "tr-bar-right");
   left.append(back, playerBar);
-  right.append(btn(EDIT, "Править файл (GitHub)", () => editOn(repoEditUrl(t.path))), foldAllBtn);
+  // файл из своей папки правится на диске — карандаш неактивен (место за ним, без прыжков)
+  const edit = btn(EDIT, t.own ? `Файл в своей папке: ${t.path}` : "Править файл (GitHub)", () => editOn(repoEditUrl(t.path)));
+  edit.disabled = !!t.own;
+  right.append(edit, foldAllBtn);
   bar.append(left, right);
   nodes.push(bar);
 

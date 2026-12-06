@@ -5,6 +5,8 @@
 // хэш, и кэш браузера не отдаёт старое (опыт travel-earth: «правки долго не доходят»). Прочитанный
 // файл тоже помнится на устройстве по хэшу — второй раз без сети
 import { cacheGet, cacheSet } from "./storage.js";
+import { emit } from "./events.js";
+import { isMobile } from "./modules.js";
 
 const REPO = "Gregory-GitTools/travel-earth";
 const SITE = "https://gregory-gittools.github.io/travel-earth/";
@@ -33,10 +35,12 @@ async function loadTree() {
 // файлы папки (без подпапок с «_» и файлов с «_» и «.» в начале имени — промты, служебное)
 export async function repoFiles(dir) {
   tree ??= loadTree();
-  const files = await tree;
-  return files.filter((f) => f.path.startsWith(`${dir}/`))
+  const files = (await tree).filter((f) => f.path.startsWith(`${dir}/`))
     .map((f) => ({ ...f, name: f.path.split("/").pop() }))
     .filter((f) => !/^[_.]/.test(f.name));
+  const mine = await ownFiles(dir);
+  const have = new Set(mine.map((f) => f.path));
+  return [...files.filter((f) => !have.has(f.path)), ...mine];
 }
 
 // один файл по пути — и служебный, с «_» (промт экскурсий для справки по формату)
@@ -70,6 +74,7 @@ async function gitSha(buf) {
 
 // текст файла (UTF-8, иначе Windows-1251 — как в travel-earth)
 export async function repoText(f) {
+  if (f.own) return decode(await (await f.own.getFile()).arrayBuffer());
   const key = `repo/text/${f.sha}`;
   const hit = await cacheGet(key).catch(() => null);
   if (hit) return hit;
@@ -82,8 +87,61 @@ export async function repoText(f) {
     if (!b?.content) throw new Error(`${f.path}: старая копия`);
     buf = Uint8Array.from(atob(b.content.replace(/\s/g, "")), (c) => c.charCodeAt(0)).buffer;
   }
-  let text;
-  try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { text = new TextDecoder("windows-1251").decode(buf); }
+  const text = decode(buf);
   cacheSet(key, text).catch(() => {});
   return text;
+}
+const decode = (buf) => { try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { return new TextDecoder("windows-1251").decode(buf); } };
+
+// ---------- своя папка (ROADMAP «Данные экскурсий и языков») ----------
+// Папка на компьютере с подпапками «Экскурсии» и «Языки», как в репозитории (или сама такая папка). Её файлы —
+// вместе с файлами репозитория, одноимённый — свой: черновик правится на диске и виден без GitHub, личное не
+// уходит в сеть. Только Chrome/Edge на компьютере; после перезапуска браузер спрашивает доступ — кнопкой в
+// настройках. Сменилась папка или дан доступ — событие repo-changed, разделы читают файлы заново
+const OWN_DIRS = ["Экскурсии", "Языки"], OWN_KEY = "data/folder";
+let own; // папка (FileSystemDirectoryHandle) или null
+export const canOwnFolder = () => "showDirectoryPicker" in window && !isMobile();
+const ownHandle = async () => (own === undefined ? (own = (canOwnFolder() && (await cacheGet(OWN_KEY).catch(() => null))) || null) : own);
+const granted = async (d) => (await d.queryPermission({ mode: "read" }).catch(() => "denied")) === "granted";
+
+export async function ownFolder() {
+  const d = await ownHandle();
+  return d && { name: d.name, ok: await granted(d) };
+}
+export async function pickOwnFolder() {
+  let d;
+  try { d = await window.showDirectoryPicker({ id: "atlas-data", mode: "read" }); } catch { return false; }
+  own = d;
+  await cacheSet(OWN_KEY, d).catch(() => {});
+  emit("repo-changed", {});
+  return true;
+}
+export async function allowOwnFolder() {
+  const d = await ownHandle();
+  if (!d || (await d.requestPermission({ mode: "read" }).catch(() => "denied")) !== "granted") return false;
+  emit("repo-changed", {});
+  return true;
+}
+export async function dropOwnFolder() {
+  own = null;
+  await cacheSet(OWN_KEY, null).catch(() => {});
+  emit("repo-changed", {});
+}
+
+// файлы папки dir в своей папке; хэш — дата и размер (изменился файл на диске — читается заново)
+async function ownFiles(dir) {
+  const root = OWN_DIRS.includes(dir) && (await ownHandle());
+  if (!root || !(await granted(root))) return [];
+  const base = root.name === dir ? root : await root.getDirectoryHandle(dir).catch(() => null);
+  const out = [];
+  const walk = async (d, rel) => {
+    for await (const [name, x] of d.entries()) {
+      if (/^[_.]/.test(name)) continue;
+      const p = rel ? `${rel}/${name}` : name;
+      if (x.kind === "directory") await walk(x, p);
+      else { const f = await x.getFile(); out.push({ path: `${dir}/${p}`, name, sha: `own:${f.lastModified}:${f.size}`, size: f.size, own: x }); }
+    }
+  };
+  if (base) await walk(base, "").catch(() => {});
+  return out;
 }

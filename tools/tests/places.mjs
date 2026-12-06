@@ -310,6 +310,27 @@ export default async function ({ back, check, clickAt, closeLayers, exitMode, fa
       /^https:\/\/github\.com\/Gregory-GitTools\/travel-earth\/edit\/main\/%D0%AD/.test(ed.urls[0] || "") && /\/new\/main\/.+filename=/.test(ed.urls[1] || "")
       && ed.back.open === ed.title && ed.back.sections > 3 && ed.help.head === "Формат экскурсии" && ed.help.secs.includes("Шапка файла") && ed.help.secs.includes("Остановки")
       && !ed.help.secs.some((s) => /^Тема/.test(s)) && ed.help.pre >= 2 && ed.help.copy && ed.after === ed.title && ed.blobs === 0, JSON.stringify(ed));
+    // своя папка (core/repo.js; ROADMAP «Данные экскурсий и языков»): вместо выбора папки — папка браузера (OPFS);
+    // её экскурсия — вместе с общими, карандаш неактивен, в настройках — имя папки; убрали — снова только общие
+    const own = await run(`(async () => { const r = await import("./core/repo.js"), ev = await import("./core/events.js");
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle("atlas-own", { create: true }), dir = await root.getDirectoryHandle("Экскурсии", { create: true });
+      const w = await (await dir.getFileHandle("Своя проба.md", { create: true })).createWritable();
+      await w.write("# Своя проба\\nРегион: Таллин, Эстония\\nСтрана: Эстония\\n\\n## Ратуша\\nМесто: 59.4370, 24.7453\\n"); await w.close();
+      const was = window.showDirectoryPicker; window.showDirectoryPicker = async () => root;
+      const n0 = ${ts}.tours, wait = async (ok) => { for (let i = 0; i < 40 && !ok(); i++) await new Promise((x) => setTimeout(x, 250)); };
+      await r.pickOwnFolder(); window.showDirectoryPicker = was;
+      await wait(() => ${ts}.tours > n0);
+      const n1 = ${ts}.tours, opened = atlas.modules().find((m) => m.id === "content/tours").openByTitle("Своя проба");
+      const pen = document.querySelector('[data-panel="tours"] .pb-bar .tr-bar-right .pb-btn');
+      const out = { n0, n1, opened, penOff: pen?.disabled, folder: await r.ownFolder() };
+      ev.emit("settings-open"); await new Promise((x) => setTimeout(x, 800));
+      out.set = [...document.querySelectorAll('[data-panel="settings"] .set-hint')].some((e) => e.textContent.includes("«atlas-own»"));
+      await r.dropOwnFolder(); await wait(() => ${ts}.tours === n0);
+      out.n2 = ${ts}.tours; await (await navigator.storage.getDirectory()).removeEntry("atlas-own", { recursive: true });
+      atlas.modules().find((m) => m.id === "content/tours").openByTitle("Венеция"); // окно экскурсий — снова, как было
+      return out; })()`);
+    check("экскурсии: своя папка — её экскурсии вместе с общими, карандаш неактивен, в настройках, убрать",
+      own.n1 === own.n0 + 1 && own.opened && own.penOff && own.folder?.ok && own.folder?.name === "atlas-own" && own.set && own.n2 === own.n0, JSON.stringify(own));
     // слайд-шоу аудиогида: сначала свои снимки рядом (от «Моих альбомов», photos-near-wanted), потом Commons; «Мои альбомы» отвечают
     // и без снимков рядом — пустым списком (точка в океане)
     const mySlides = await run(`(async () => { const ev = await import("./core/events.js"), t = await import("./content/tours.js");
