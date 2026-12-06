@@ -38,6 +38,7 @@ const OPEN_ICON = svg(PLUS_D);
 const BACK = svg("M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z", 20);
 const SAVE = svg("M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z", 20);
 const UNDO = svg("M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62A7.95 7.95 0 0 1 12.5 10c3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 10.53 17.15 8 12.5 8z", 20);
+const OPEN = svg("M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z", 18);
 // альбом — стопка снимков, как у «Моих альбомов»
 const COPY = svg("M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z", 18);
 const ALBUM_D = "M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2zm-11-4 2.03 2.71L16 11l4 5H8l3-4zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6H2z";
@@ -1136,6 +1137,8 @@ function trackPath(t) {
   const text = h("span", "al-path-text", e?.where ? e.where() : `На этом устройстве${t.file ? ` · из файла «${t.file}»` : ""}`);
   text.title = text.textContent;
   row.append(text);
+  // открыт через start.bat (core/local.js) — файл трека выделенным в Проводнике
+  if (e?.open) row.append(btn(OPEN, "Показать файл трека в Проводнике", async () => { await e.open(); text.textContent = e.where(); }));
   if (e?.copy) {
     const b = btn(COPY, "Скопировать полный путь к папке — вставьте его в адресную строку Проводника", async () => { await e.copy(); text.textContent = e.where(); });
     row.append(b);

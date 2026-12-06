@@ -680,9 +680,11 @@ export default async function ({ OUT, PHONE, acts, back, c2, c3, check, closeLay
         return { names: l.map((x) => x.textContent), top: b.scrollTop, head }; })()`);
       const copied = await run(`(async () => { const asked = []; window.prompt = (q) => { asked.push(q); return "E:/Архив/"; };
         let got = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { got = t; } } });
-        const btns = [...document.querySelectorAll(".al-dup-folder .pb-btn")];
+        // с локальным сервером (--only=…,core/local) папку проверяют на диске — выдуманный «E:\Архив» здесь «есть»
+        const f0 = window.fetch; window.fetch = (u, o) => (String(u).startsWith("__list") ? Promise.resolve(new Response("[]")) : f0(u, o));
+        const btns = [...document.querySelectorAll(".al-dup-folder .pb-btn")].filter((b) => b.title.startsWith("Скопировать"));
         btns[0].click(); await new Promise((r) => setTimeout(r, 300)); const first = got;
-        btns[1].click(); await new Promise((r) => setTimeout(r, 300));
+        btns[1].click(); await new Promise((r) => setTimeout(r, 300)); window.fetch = f0;
         return { first, second: got, asked: asked.length, title: btns[0].title }; })()`);
       check("повторы: в шапке ссылки на разделы, у папок — копировать полный путь (папку на диске спрашивают один раз)",
         JSON.stringify(links.names) === '["Одинаковые (1)","Похожие (1)"]' && links.top > 0 && links.head > -30 && links.head < 400

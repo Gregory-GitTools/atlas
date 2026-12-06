@@ -33,9 +33,28 @@ const CHROME = [
 ].find((p) => p && fs.existsSync(p));
 if (!CHROME) { console.error("Chrome не найден — укажите путь в переменной CHROME"); process.exit(2); }
 
+// локальный сервер (server.py, core/local.js): свой, на свободном порту, «всухую» (ATLAS_DRY=1 — Проводник и ярлык
+// не трогает); запросы страницы к /__… пересылаются ему — Origin подменяется на его собственный, как у start.bat
+let PY = null;
+if (want("core/local")) {
+  const free = http.createServer(); await new Promise((r) => free.listen(0, "127.0.0.1", r));
+  const pyPort = free.address().port; await new Promise((r) => free.close(r));
+  const proc = spawn("python", ["server.py", "--port", String(pyPort)], { cwd: ROOT, env: { ...process.env, ATLAS_DRY: "1" }, stdio: "ignore" });
+  PY = { proc, origin: `http://127.0.0.1:${pyPort}` };
+  for (let i = 0; i < 50; i++) { if (await fetch(`${PY.origin}/__local`, { headers: { "X-Atlas": "1" } }).then((r) => r.ok, () => false)) break; await sleep(200); }
+}
+const toPy = (req, res) => {
+  const headers = { ...req.headers, host: new URL(PY.origin).host };
+  if (headers.origin) headers.origin = PY.origin;
+  const out = http.request(`${PY.origin}${req.url}`, { method: req.method, headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+  out.on("error", () => res.writeHead(502).end());
+  req.pipe(out);
+};
+
 // статический сервер
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
 const server = http.createServer((req, res) => {
+  if (PY && req.url.startsWith("/__")) { toPy(req, res); return; }
   const file = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
   const target = fs.existsSync(file) && fs.statSync(file).isDirectory() ? path.join(file, "index.html") : file;
   if (!target.startsWith(ROOT) || !fs.existsSync(target)) { res.writeHead(404).end(); return; }
@@ -1061,6 +1080,35 @@ try {
       const r = { open: a.classList.contains("maplibregl-compact-show"), w: Math.round(a.getBoundingClientRect().width), line: a.querySelector(".attrib-version")?.textContent || "" }; b.click(); return r; })(),
     status: (() => { const s = document.getElementById("status"); return s.textContent ? "text" : getComputedStyle(s).display; })() })`);
   check("шестерёнка — в барабане, кнопки языка под логотипом нет; ⓘ свёрнута; пустая строка состояния спрятана", misc.lang && !misc.inSearch && !misc.attrib && misc.version.open && misc.version.w >= 260 && /^Atlas \d+\.\d+ · .*, \d\d:\d\d$/.test(misc.version.line) && (misc.status === "none" || misc.status === "text"), JSON.stringify(misc));
+  // локальный сервер (server.py, core/local.js): чужим — нет (без X-Atlas, POST с чужим Origin); список папки и
+  // файл — по полному пути; «открыть», «показать» и ярлык — ответ «да» (всухую); страница знает, что сервер есть, —
+  // в настройках ярлык, у альбомов и треков — «Открыть в Проводнике»
+  if (PY) {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-local-"));
+    fs.mkdirSync(path.join(tmp, "Поездка")); fs.writeFileSync(path.join(tmp, "Поездка", "трек.gpx"), "<gpx/>");
+    const q = (p) => `path=${encodeURIComponent(p)}`, H = { "X-Atlas": "1" };
+    const post = (what, body, origin = PY.origin) => fetch(`${PY.origin}/__${what}`, { method: "POST", headers: { ...H, "Content-Type": "application/json", Origin: origin }, body: JSON.stringify(body) }).then((r) => r.status);
+    const srv = {
+      noHead: await fetch(`${PY.origin}/__list?${q(tmp)}`).then((r) => r.status),
+      foreign: await post("open", { path: tmp }, "https://evil.example"),
+      list: await fetch(`${PY.origin}/__list?${q(tmp)}`, { headers: H }).then((r) => r.json()),
+      file: await fetch(`${PY.origin}/__file?${q(path.join(tmp, "Поездка", "трек.gpx"))}`, { headers: H }).then((r) => r.text()),
+      rel: await fetch(`${PY.origin}/__list?${q("..\\Windows")}`, { headers: H }).then((r) => r.status),
+      open: await post("open", { path: tmp }), show: await post("show", { path: path.join(tmp, "Поездка", "трек.gpx") }),
+      missing: await post("open", { path: path.join(tmp, "нет") }), shortcut: await post("shortcut", {}),
+      page: await fetch(`${PY.origin}/index.html`).then((r) => r.ok),
+    };
+    fs.rmSync(tmp, { recursive: true, force: true });
+    check("локальный сервер: чужим — 403, папка и файл по полному пути, открыть/показать/ярлык — да, нет места — 404",
+      srv.noHead === 403 && srv.foreign === 403 && srv.list.length === 1 && srv.list[0].name === "Поездка" && srv.list[0].dir && srv.file === "<gpx/>"
+      && srv.rel === 404 && srv.open === 200 && srv.show === 200 && srv.missing === 404 && srv.shortcut === 200 && srv.page, JSON.stringify(srv));
+    const pg = await run(`(async () => { const l = await import("./core/local.js"); const on = await l.local(); await new Promise((r) => setTimeout(r, 50));
+      const box = (await import("./core/install.js")).installSection(); const sc = [...box.querySelectorAll(".install-row button")].find((b) => b.textContent === "Ярлык");
+      sc?.click(); await new Promise((r) => setTimeout(r, 1500));
+      return { on, has: l.hasLocal(), button: !!sc, done: sc?.textContent, list: (await l.listDisk("C:\\\\"))?.length, dry: await l.openOnDisk("Z:\\\\нет-такой-папки").then(() => "ok", (e) => e.message) }; })()`);
+    check("страница видит локальный сервер: ярлык в настройках, список папки, ошибка — словами",
+      pg.on && pg.has && pg.button && pg.done === "Ярлык готов" && pg.list > 0 && pg.dry === "нет такого места на диске", JSON.stringify(pg));
+  }
   // источники и лицензии (core/credits.js): службы ядра — всегда, слой — пока включён, одинаковое — один раз;
   // у каждого модуля, что ходит в QLever, Open-Meteo или Nominatim, есть своя строка
   if (want("core/credits")) {
@@ -1647,6 +1695,7 @@ console.log(`Снимки экрана: ${path.relative(process.cwd(), OUT)}`);
 ws.close();
 chrome.kill();
 server.close();
+PY?.proc.kill(); // только свой процесс — по нему самому, не по имени
 // профиль Chrome — временный: убрать (раньше оставался в Temp после каждого прогона — 56 ГБ за неделю)
 await new Promise((r) => (chrome.exitCode !== null ? r() : chrome.once("exit", r)));
 for (let i = 0; i < 10; i++) { try { fs.rmSync(profile, { recursive: true, force: true }); break; } catch { await sleep(500); } }

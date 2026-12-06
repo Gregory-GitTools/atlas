@@ -34,6 +34,7 @@ import { setStripItems, selectStripItem, openGalleryWith, touchUI } from "../cor
 import { PLAYER } from "../core/player.js";
 import { HEIC_RE } from "../core/heic.js";
 import { SRC } from "../core/credits.js";
+import { hasLocal, openOnDisk, showOnDisk, listDisk } from "../core/local.js";
 
 const svg = (d, size = 24) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path d="${d}"/></svg>`;
 const STACK_D = "M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2zm-11-4 2.03 2.71L16 11l4 5H8l3-4zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6H2z";
@@ -298,7 +299,8 @@ const trackCount = (n) => (n ? plural(n, "трек", "трека", "треков
 const trackTitle = (a) => (a.parent && (a.title === "Снимки поездки" || a.title === "Избранное") ? groups.get(a.parent)?.title || a.title : a.title);
 const sendTracks = () => emit("album-tracks", [...albums.values()].flatMap((a) => a.tracks.map((t) => ({ key: t.key, name: t.name.replace(/\.\w+$/, ""),
   file: t.name, handle: t.handle, dir: t.dir, root: t.root, albumId: a.id, albumTitle: trackTitle(a),
-  where: () => pathText(`${a.id}/${t.name}`), copy: () => copyPath(t.root, a.id.split("/").slice(1)) }))));
+  where: () => pathText(`${a.id}/${t.name}`), copy: () => copyPath(t.root, a.id.split("/").slice(1)),
+  open: hasLocal() ? () => openPath(t.root, a.id.split("/").slice(1), t.name) : null }))));
 const countryOf = (a) => (a.group ? tally(a).country : a.country?.name) || NO_COUNTRY;
 
 // ---------- обход ----------
@@ -1172,6 +1174,8 @@ async function askDiskPath(root) {
   let path = text.trim().replace(/^"|"$/g, "").replace(/\//g, "\\").replace(/\\+$/, "");
   // вставили папку выше — дописываем имя выбранной
   if (path.split("\\").pop().toLowerCase() !== root.name.toLowerCase()) path += `\\${root.name}`;
+  // открыт через start.bat — сервер (core/local.js) проверит, что такая папка есть
+  if (hasLocal() && !(await listDisk(path))) { say(`На диске нет папки ${path}`); return null; }
   diskPaths[root.name] = path;
   await cacheSet("albums/paths", diskPaths).catch(() => {});
   return path;
@@ -1184,9 +1188,19 @@ async function copyPath(d, rel) {
   try { await navigator.clipboard.writeText(full); ctx?.status(`Путь скопирован: ${full}`); setTimeout(() => ctx?.status(""), 4000); }
   catch { prompt("Скопируйте путь:", full); }
 }
+const say = (text) => { ctx?.status(text); setTimeout(() => ctx?.status(""), 5000); };
+// открыт через start.bat (core/local.js) — папка сразу в Проводнике, снимок или трек — выделенным в ней
+const OPEN = svg("M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z", 18);
+async function openPath(d, rel, file = "") {
+  const base = (await pathsOf())[d.name] || await askDiskPath(d);
+  if (!base) return;
+  const full = [base, ...rel].join("\\");
+  try { await (file ? showOnDisk(`${full}\${file}`) : openOnDisk(full)); } catch (e) { say(e.message); }
+}
 // где лежит альбом или поездка: путь целиком (своя папка — с диском, если его сказали) и «Скопировать» (Грегори
 // 2026-11-27: «Нужно иметь под рукой возможность или попасть в реальную папку или увидеть полный путь альбома и
-// трека»). Проводник браузер не открывает — путь вставляется в его адресную строку
+// трека»). Проводник браузер не открывает — путь вставляется в его адресную строку; открыт через start.bat — есть и
+// кнопка «Открыть в Проводнике» (core/local.js)
 function pathText(id) {
   const parts = id.split("/"), d = dirs.find((x) => x.name === parts[0]), base = d && diskPaths?.[d.name];
   if (d) return [base || d.name, ...parts.slice(1)].join("\\");
@@ -1216,6 +1230,7 @@ function pathRow(x) {
   text.title = text.textContent;
   row.append(text);
   const d = dirs.find((y) => y.name === rootOf(x));
+  if (d && hasLocal()) row.append(btn(OPEN, "Открыть папку в Проводнике", async () => { await openPath(d, where.split("/").slice(1)); text.textContent = pathText(where); }));
   if (d) row.append(btn(COPY, "Скопировать полный путь к папке — вставьте его в адресную строку Проводника", async () => { await copyPath(d, where.split("/").slice(1)); text.textContent = pathText(where); }));
   return row;
 }
@@ -1224,7 +1239,9 @@ function whereBox(folders) {
   for (const p of folders) {
     const line = h("div", "al-dup-folder");
     const copy = btn(COPY, "Скопировать полный путь к папке", () => copyFolderPath(p));
-    line.append(h("span", "al-dup-place", placeOf(p.album)), copy);
+    line.append(h("span", "al-dup-place", placeOf(p.album)));
+    if (hasLocal()) line.append(btn(OPEN, "Показать снимок в Проводнике", () => openPath(p.root, p.path.split("/").slice(1, -1), p.name)));
+    line.append(copy);
     box.append(line);
   }
   return box;

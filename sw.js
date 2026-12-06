@@ -26,6 +26,7 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+  if (url.origin === location.origin && url.pathname.includes("/__")) return; // локальный сервер (server.py) — мимо кэша
   if (url.origin === location.origin) {
     e.respondWith(
       (async () => {

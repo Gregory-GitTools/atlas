@@ -5,6 +5,7 @@
 // Адрес ?install — открыть настройки сразу на этом разделе (с него приходит Edge).
 import { isMobile } from "./modules.js";
 import { appVersion } from "./version.js";
+import { hasLocal, makeShortcut } from "./local.js";
 
 const SITE = "gregory-gittools.github.io/atlas";
 const EDGE = `<img class="logo" src="icons/edge.svg" alt="">`;
@@ -99,7 +100,22 @@ export function installSection() {
        <li>Найдите <b>Atlas</b> → <b>Удалить</b>.</li></ol>
        <p class="set-hint">Удалить только ярлык с рабочего стола мало — программа записана в Windows.</p>`;
   box.append(manual, apkRow());
+  if (hasLocal()) box.append(shortcutRow());
   return box;
+}
+
+// открыт через start.bat (локальный сервер, core/local.js) — ярлык на рабочий стол, который запускает сервер и Atlas
+function shortcutRow() {
+  const row = document.createElement("div");
+  row.className = "install-row";
+  const lead = Object.assign(document.createElement("p"), { className: "install-lead", textContent: "Ярлык «Atlas» на рабочий стол — с компьютерным сервером (Проводник, файлы)." });
+  const b = Object.assign(document.createElement("button"), { className: "text-btn", textContent: "Ярлык" });
+  b.addEventListener("click", async () => {
+    b.disabled = true;
+    try { await makeShortcut(); b.textContent = "Ярлык готов"; } catch (e) { b.textContent = "Не вышло"; b.title = e.message; b.disabled = false; }
+  });
+  row.append(lead, b);
+  return row;
 }
 
 // приложение для Android (Грегори 2026-12-01: кнопка «⬇ APK» — в Atlas, не на сайте padel): ссылка на последнюю
