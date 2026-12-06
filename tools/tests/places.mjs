@@ -56,6 +56,17 @@ export default async function ({ back, check, clickAt, closeLayers, exitMode, fa
     const cable = await run(`({ lines: atlas.map.queryRenderedFeatures({ layers: ["places-lift-line"] }).length, stations: atlas.map.queryRenderedFeatures({ layers: ["places-cable"] }).length })`);
     check("транспорт: канатная дорога (трос и станции)", cable.lines > 0 && cable.stations > 0, JSON.stringify(cable));
     await shot("83-cable");
+    // аэропорты без типа в OSM (QLever, places-air-far): Нуук — самолётиком уже на «5 км», до зума 10, где его дают тайлы
+    const was = await run(`({ center: atlas.map.getCenter().toArray(), zoom: atlas.map.getZoom() })`);
+    await run(`atlas.map.jumpTo({ center: [-51.68, 64.19], zoom: 8.6 }); true`);
+    for (let i = 0; i < 40 && !(await run(`atlas.map.queryRenderedFeatures({ layers: ["places-air-far"] }).some((f) => f.properties.iata === "GOH")`)); i++) await sleep(1000);
+    const air = await run(`(async () => { const n = atlas.map.getSource("places-air-far")._data?.features?.length ?? atlas.map.getSource("places-air-far").serialize().data.features.length;
+      const kept = await (await import("./core/storage.js")).cacheGet("places/air-far");
+      return { nuuk: atlas.map.queryRenderedFeatures({ layers: ["places-air-far"] }).filter((f) => f.properties.iata === "GOH").length, n, kept: kept?.features?.length || 0,
+        credit: atlas.modules().find((m) => m.id === "places/transport").credits?.length || 0 }; })()`);
+    await run(`atlas.map.jumpTo(${JSON.stringify(was)}); true`);
+    await sleep(1500);
+    check("транспорт: аэропорты без типа (Нуук) — самолётиком издалека, список помнится на устройстве", air.nuuk === 1 && air.n > 3000 && air.kept === air.n && air.credit === 1, JSON.stringify(air));
     // виды транспорта из меню: «Метро» — только красные «М», «Фуникулёры и канатные дороги» — без метро
     const pick = async (title) => run(`(async () => {
       await ${openLayers("places/transport")};

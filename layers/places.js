@@ -6,13 +6,14 @@
 // 5 км, остановки — со шкалы 100 м. Магазины — с меню профилей (продукты, рынки, одежда…).
 // Категории включаются независимо — можно несколько сразу (Грегори, 2026-10-28: «выделение нескольких
 // мест одновременно»), у каждой свой слой флажков. Щелчок по флажку — окно места с подробностями
-// из OSM и Википедии. Пока не сделано из travel-earth: фуникулёры и канатные дороги, аэропорты
-// без типа (из QLever) — см. ROADMAP
+// из OSM и Википедии
 import { register } from "../core/modules.js";
 import { track, claimLayers } from "../core/popups.js";
 import { featureContent, withWeather } from "../core/place-info.js";
 import { profileMenu } from "../core/profiles.js";
-import { qleverBox, cellsInView, cellLoader } from "../core/qlever.js";
+import { qleverBox, cellsInView, cellLoader, QLEVER_URL } from "../core/qlever.js";
+import { cacheGet, cacheSet } from "../core/storage.js";
+import { SRC } from "../core/credits.js";
 
 const MIN_ZOOM = 12;
 const FULL_ZOOM = 14;
@@ -20,11 +21,55 @@ const SOURCE = "places-tiles";
 // у каждой категории свой слой флажков; порядок — снизу вверх (транспорт поверх остальных)
 const CAT_IDS = ["shops", "food", "hotels", "fun", "museums", "transport"];
 const poiLayer = (id) => `places-poi-${id}`;
-const LAYERS = [...CAT_IDS.map(poiLayer), "places-stops", "places-air", "places-transport-far", "places-cable"];
+const LAYERS = [...CAT_IDS.map(poiLayer), "places-stops", "places-air", "places-air-far", "places-transport-far", "places-cable"];
 const OPENMAPTILES = { type: "vector", url: "https://tiles.openfreemap.org/planet" };
 const AIRPORT_MAX_M_PER_100PX = 10000; // аэропорты — со шкалы «5 км»
 const STOP_MAX_M_PER_100PX = 200; // остановки — со шкалы «100 м»
 const AIRPORT_FILTER = ["any", ["in", ["get", "class"], ["literal", ["international", "public", "regional"]]], ["has", "iata"]];
+// у многих настоящих аэропортов в OSM не указан тип (travel-earth, Нуук: Грегори — «самолёты нет»): в тайлах они
+// «other» и есть только с зума 10, а аэропорты видны с «5 км» (зум ~8,5). Их список — один запрос QLever: все
+// aeroway=aerodrome с кодом IATA без типа international/public/regional (~8200 по миру, меньше секунды); помнится
+// на устройстве месяц (places/air-far) — и без сети. Слой places-air-far — до зума 10, дальше их показывают тайлы.
+// id — как в тайлах (osm_id·10 + тип): окно места берёт теги из OSM API
+const AIRPORT_TILE_OTHER_ZOOM = 10;
+const AIRPORT_SPARQL = `PREFIX osmkey: <https://www.openstreetmap.org/wiki/Key:>
+PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+PREFIX geof: <http://www.opengis.net/def/function/geosparql/>
+SELECT ?osm ?iata ?name ?nameRu (geof:centroid(?g) AS ?c) WHERE {
+  ?osm osmkey:aeroway "aerodrome" ; osmkey:iata ?iata ; geo:hasGeometry/geo:asWKT ?g .
+  OPTIONAL { ?osm osmkey:aerodrome ?type }
+  FILTER (!BOUND(?type) || !(?type IN ("international", "public", "regional")))
+  OPTIONAL { ?osm osmkey:name ?name }
+  OPTIONAL { ?osm <https://www.openstreetmap.org/wiki/Key:name:ru> ?nameRu }
+}`;
+const AIRPORT_KEEP_MS = 30 * 864e5;
+let farAirports = null, airportsLoading = false;
+const farAirportData = () => ({ type: "FeatureCollection", features: farAirports || [] });
+async function loadFarAirports(map) {
+  if (farAirports || airportsLoading) return;
+  airportsLoading = true;
+  const kept = await cacheGet("places/air-far").catch(() => null);
+  if (kept?.features) farAirports = kept.features;
+  if (!kept || Date.now() - kept.at > AIRPORT_KEEP_MS) {
+    try {
+      const res = await fetch(QLEVER_URL, { method: "POST", headers: { Accept: "application/sparql-results+json" },
+        body: new URLSearchParams({ query: AIRPORT_SPARQL }), signal: AbortSignal.timeout(60000) });
+      if (!res.ok) throw new Error(`QLever: ${res.status}`);
+      farAirports = (await res.json()).results.bindings.flatMap((b) => {
+        const m = b.osm.value.match(/(node|way|relation)\/(\d+)$/), c = b.c?.value.match(/-?[\d.]+/g)?.map(Number);
+        return m && c ? [{ type: "Feature", id: Number(m[2]) * 10 + OSM_TYPE_NUM[m[1]], geometry: { type: "Point", coordinates: c },
+          properties: { class: "other", iata: b.iata.value, name: b.name?.value || b.iata.value, ...(b.nameRu && { "name:ru": b.nameRu.value }) } }] : [];
+      });
+      cacheSet("places/air-far", { at: Date.now(), features: farAirports }).catch(() => {});
+    } catch (err) {
+      console.warn(err);
+      // нет сети или QLever молчит — ещё раз через минуту (если слой ещё включён)
+      if (!farAirports) setTimeout(() => transport()?.airports && loadFarAirports(map), 60000);
+    }
+  }
+  airportsLoading = false;
+  map.getSource("places-air-far")?.setData(farAirportData());
+}
 
 const icon = (d) => `<svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="${d}"/></svg>`;
 export const GLYPHS = {
@@ -198,6 +243,9 @@ function ensureLayers(map) {
   layer("places-stops", "poi"); // остановки ниже станций — станция не прячется под флажком остановки
   for (const id of CAT_IDS) layer(poiLayer(id), "poi");
   layer("places-air", "aerodrome_label", { minzoom: 0, filter: AIRPORT_FILTER });
+  map.addSource("places-air-far", { type: "geojson", data: farAirportData() });
+  map.addLayer({ id: "places-air-far", type: "symbol", source: "places-air-far", minzoom: 0, maxzoom: AIRPORT_TILE_OTHER_ZOOM,
+    layout: { visibility: "none", "icon-anchor": "bottom", "icon-size": 1, "icon-allow-overlap": true, "icon-ignore-placement": true } });
   map.addSource("places-cable-lines", { type: "geojson", data: cableLinesData() });
   map.addLayer({ id: "places-cable-far-line", type: "line", source: "places-cable-lines", maxzoom: MIN_ZOOM,
     layout: { visibility: "none", "line-cap": "round" }, paint: { "line-color": FUNICULAR_PIN.color, "line-width": 2 } },
@@ -307,6 +355,8 @@ function apply(map) {
   const tr = transport();
   vis("places-stops", !!tr?.stops);
   vis("places-air", !!tr?.airports);
+  vis("places-air-far", !!tr?.airports);
+  if (tr?.airports) loadFarAirports(map);
   vis("places-transport-far", !!tr?.far);
   vis("places-cable", !!tr?.cable);
   vis("places-lift-line", !!tr?.cable);
@@ -315,6 +365,7 @@ function apply(map) {
     const img = modeIcon(map, tr);
     map.setLayoutProperty("places-stops", "icon-image", img);
     map.setLayoutProperty("places-air", "icon-image", pin(map, AIRPORT_PIN.color, AIRPORT_PIN.glyph));
+    map.setLayoutProperty("places-air-far", "icon-image", pin(map, AIRPORT_PIN.color, AIRPORT_PIN.glyph));
     map.setLayoutProperty("places-transport-far", "icon-image", img);
     map.setLayoutProperty("places-cable", "icon-image", pin(map, CABLE_PIN.color, CABLE_PIN.glyph, CABLE_PIN.ink));
     map.setFilter("places-transport-far", ["in", ["get", "subclass"], ["literal", tr.far || []]]);
@@ -327,6 +378,7 @@ function apply(map) {
 function scaleZooms(map) {
   if (!map.getLayer("places-air")) return;
   map.setLayerZoomRange("places-air", Math.min(MIN_ZOOM, zoomForScale(map, AIRPORT_MAX_M_PER_100PX)), 24);
+  map.setLayerZoomRange("places-air-far", Math.min(AIRPORT_TILE_OTHER_ZOOM, zoomForScale(map, AIRPORT_MAX_M_PER_100PX)), AIRPORT_TILE_OTHER_ZOOM);
   map.setLayerZoomRange("places-stops", Math.max(MIN_ZOOM, zoomForScale(map, STOP_MAX_M_PER_100PX)), 24);
 }
 
@@ -369,7 +421,10 @@ for (const cat of CATEGORIES) {
     icon: cat.icon,
     color: !cat.profiles && cat.color, // цвет флажков — кольцо вокруг значка в меню
     needs: ["network"],
-    sends: "район карты (тайлы OpenFreeMap), по щелчку — место (OpenStreetMap, Википедия)",
+    sends: "район карты (тайлы OpenFreeMap), по щелчку — место (OpenStreetMap, Википедия)"
+      + (cat.id === "transport" ? "; вокзалы, канатные дороги и аэропорты издалека — QLever" : ""),
+    // транспорт издалека — из QLever (core/credits.js)
+    credits: cat.id === "transport" ? [SRC.qlever] : undefined,
     // виды (магазины, транспорт) — свой кружок в «Слоях», можно несколько
     menu: prof?.menu,
     enable(ctx) {
