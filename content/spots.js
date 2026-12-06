@@ -10,6 +10,7 @@ import { createPanel, isOpen } from "../core/panel.js";
 import { emit, on } from "../core/events.js";
 import * as settings from "../core/settings.js";
 import { kiteRate, isLight, KITE_COLORS } from "../core/forecast.js";
+import { SRC } from "../core/credits.js";
 
 export const STAR = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M12 2.6l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>';
 const HOUR = 3600000;
@@ -106,6 +107,7 @@ register({
   icon: STAR,
   needs: ["network"],
   sends: "точки моих спотов — прогноз ветра (Open-Meteo)",
+  credits: [SRC.meteo],
   column: {
     home: (ctx) => { ctxRef = ctx; panel.open(); render(); },
     isOpen: () => isOpen("spots"),

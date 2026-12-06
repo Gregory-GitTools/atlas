@@ -9,6 +9,7 @@ import { register, modules, allowed } from "./modules.js";
 import { weatherChip } from "./forecast.js";
 import { uiLanguage } from "./labels.js";
 import { emit } from "./events.js";
+import { SRC } from "./credits.js";
 import { track, anyOpen as popupOpen, closeAll, ownHit, clicksCaptured } from "./popups.js";
 
 register({
@@ -16,6 +17,7 @@ register({
   kind: "service",
   title: "Окно места",
   sends: "координаты щелчка и название места (OpenStreetMap, Википедия); погода в точке (Open-Meteo)",
+  credits: [SRC.nominatim, SRC.wiki, SRC.meteo],
 });
 const self = () => modules("service").find((m) => m.id === "core/place-info");
 

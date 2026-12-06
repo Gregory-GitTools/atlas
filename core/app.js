@@ -16,6 +16,7 @@ import { initForecast } from "./forecast.js";
 import { initPhotoStrip, stripState } from "./photo-strip.js";
 import { initRoute } from "./route.js";
 import { VERSION, updated, appVersion } from "./version.js";
+import { initCredits } from "./credits.js";
 
 // фоновый модуль карты — со своего адреса (почему — в core/maplibre-worker.js)
 maplibregl.setWorkerUrl(new URL("../core/maplibre-worker.js", import.meta.url).href);
@@ -110,6 +111,7 @@ map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-lef
 const ctx = { map, status, maplibregl };
 window.atlas = { map, ctx, modules, toggle: (id, on) => toggle(id, ctx, on), strip: stripState }; // для отладки из консоли
 
+initCredits(); // строки модулей в ⓘ — ниже источников карт
 initPopups(map);
 initPlaceInfo(ctx);
 initForecast(ctx); // лента прогноза внизу

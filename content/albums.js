@@ -33,6 +33,7 @@ import { track, claimLayers } from "../core/popups.js";
 import { setStripItems, selectStripItem, openGalleryWith, touchUI } from "../core/photo-strip.js";
 import { PLAYER } from "../core/player.js";
 import { HEIC_RE } from "../core/heic.js";
+import { SRC } from "../core/credits.js";
 
 const svg = (d, size = 24) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path d="${d}"/></svg>`;
 const STACK_D = "M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2zm-11-4 2.03 2.71L16 11l4 5H8l3-4zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6H2z";
@@ -1589,6 +1590,7 @@ register({
   hint: "Свои снимки на карте, в ленте и в галерее",
   icon: svg(CAMERA_D, 18),
   sends: "чтение альбомов папки «Альбомы» (GitHub, сайт travel-earth); снимки с компьютера никуда не уходят",
+  credits: [SRC.travel],
   async enable(c) {
     ctx = c;
     wire();
@@ -1611,6 +1613,7 @@ register({
   hint: "Свои снимки по альбомам: на карте, в ленте и в галерее",
   icon: ICON,
   sends: "чтение альбомов папки «Альбомы» (GitHub, сайт travel-earth), флаги (flagcdn); снимки с компьютера никуда не уходят",
+  credits: [SRC.travel, SRC.flags],
   column: {
     // кнопка раздела — панель со списком стран
     home: (c) => {

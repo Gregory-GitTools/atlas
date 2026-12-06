@@ -31,6 +31,7 @@ import { withWeather } from "./place-info.js";
 import { closeOpen } from "./panel.js";
 import { historyPanel, resetView, remember as rememberIn } from "./history.js";
 import { backable } from "./back.js";
+import { SRC } from "./credits.js";
 
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
 const HISTORY_KEY = "search.history";
@@ -44,6 +45,7 @@ register({
   kind: "service",
   title: "Поиск мест",
   sends: "текст запроса и район карты (Nominatim, OpenStreetMap)",
+  credits: [SRC.nominatim],
 });
 const self = () => modules("service").find((m) => m.id === "core/search");
 

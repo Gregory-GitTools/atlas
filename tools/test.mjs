@@ -1061,6 +1061,18 @@ try {
       const r = { open: a.classList.contains("maplibregl-compact-show"), w: Math.round(a.getBoundingClientRect().width), line: a.querySelector(".attrib-version")?.textContent || "" }; b.click(); return r; })(),
     status: (() => { const s = document.getElementById("status"); return s.textContent ? "text" : getComputedStyle(s).display; })() })`);
   check("шестерёнка — в барабане, кнопки языка под логотипом нет; ⓘ свёрнута; пустая строка состояния спрятана", misc.lang && !misc.inSearch && !misc.attrib && misc.version.open && misc.version.w >= 260 && /^Atlas \d+\.\d+ · .*, \d\d:\d\d$/.test(misc.version.line) && (misc.status === "none" || misc.status === "text"), JSON.stringify(misc));
+  // источники и лицензии (core/credits.js): службы ядра — всегда, слой — пока включён, одинаковое — один раз;
+  // у каждого модуля, что ходит в QLever, Open-Meteo или Nominatim, есть своя строка
+  if (want("core/credits")) {
+    const cr = await run(`(async () => { const c = await import("./core/credits.js"), lines = () => c.creditLines().map((l) => l.replace(/<[^>]+>/g, ""));
+      const base = lines(); atlas.toggle("places/sport", true); await new Promise((r) => setTimeout(r, 500)); const lit = lines();
+      atlas.toggle("places/sport", false); await new Promise((r) => setTimeout(r, 500));
+      const b = document.querySelector(".maplibregl-ctrl-attrib-button"); b.click(); const shown = getComputedStyle(document.querySelector(".attrib-credits")).display !== "none"; b.click();
+      return { base, lit, off: lines(), shown, missing: atlas.modules().filter((m) => /QLever|Open-Meteo|Nominatim/.test(m.sends || "") && !m.credits?.length).map((m) => m.id) }; })()`);
+    check("ⓘ: источники модулей — службы всегда, слой пока включён, без повторов; у каждого модуля своя строка",
+      cr.base.some((l) => l.includes("Nominatim")) && cr.base.some((l) => l.includes("Open-Meteo")) && !cr.base.some((l) => l.includes("QLever"))
+      && cr.lit.filter((l) => l.includes("QLever")).length === 1 && !cr.off.some((l) => l.includes("QLever")) && cr.shown && !cr.missing.length, JSON.stringify(cr));
+  }
   // окно настроек: только «закрыть», без «свернуть»; Esc закрывает его, как «Назад» на телефоне
   await run(settingsToggle);
   await sleep(300);

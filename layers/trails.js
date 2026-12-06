@@ -25,6 +25,7 @@ import { on } from "../core/events.js";
 import { track, claimLayersNear, nearBox, ownHit, closeAll } from "../core/popups.js";
 import { qleverBox, cellsInView, cellLoader } from "../core/qlever.js";
 import { withWeather } from "../core/place-info.js";
+import { SRC } from "../core/credits.js";
 
 const KINDS = [
   // пешеход с рюкзаком и палкой (Грегори, 2026-10-29, по картинке; босые стопы были «похожи на кальмара»)
@@ -651,6 +652,7 @@ register({
   hint: "Трассы по цвету сложности, с номерами и подъёмниками",
   icon: chipIcon(SLOPES_ICON),
   sends: "район карты (Waymarked Trails, QLever — OpenStreetMap)",
+  credits: [SRC.qlever],
   // включены — левее карусель с профильными местами (Грегори 2026-11-21: «после горнолыжных спусков — третья
   // карусель с выбором профильных мест»)
   related: [{ module: "places/sport", item: "ski" }, { module: "places/sport", item: "rental" }, { module: "places/sport", item: "shops" }],
@@ -671,6 +673,7 @@ register({
   hint: "Лыжни для беговых лыж: классика и конёк",
   icon: chipIcon(NORDIC_ICON),
   sends: "район карты (Waymarked Trails, QLever — OpenStreetMap)",
+  credits: [SRC.qlever],
   related: [{ module: "places/sport", item: "ski" }, { module: "places/sport", item: "rental" }, { module: "places/sport", item: "shops" }],
   enable(ctx) { skiSet(ctx, "nordic", true); },
   disable(ctx) { skiSet(ctx, "nordic", false); },

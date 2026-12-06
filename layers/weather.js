@@ -18,6 +18,7 @@ import { register } from "../core/modules.js";
 import { emit, on } from "../core/events.js";
 import { track, claimLayers, ownHit } from "../core/popups.js";
 import { PAST, forecastOpen, forecastTime, openForecast, setForecastTime, weatherView } from "../core/forecast.js";
+import { SRC } from "../core/credits.js";
 
 const svg = (inner) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">${inner}</svg>`;
 const OPEN_METEO = "https://api.open-meteo.com/v1/forecast";
@@ -313,6 +314,7 @@ const DAYS = 7;
     icon: svg('<path d="M4 9h11a3 3 0 1 0-3-3h2a1 1 0 1 1 1 1H4zm0 4h15a3 3 0 1 1-3 3h2a1 1 0 1 0 1-1H4zm0-2h8v0H4z"/><path d="M3 11h9v2H3z"/>'),
     needs: ["network"],
     sends: "точки в кадре (Open-Meteo); у моря — ещё волна (Open-Meteo Marine)",
+    credits: [SRC.meteo],
     enable(c) {
       ctx = c; active = true;
       const { map } = c;

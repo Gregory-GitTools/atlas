@@ -12,6 +12,7 @@ import { featureContent, withWeather } from "../core/place-info.js";
 import { profileMenu } from "../core/profiles.js";
 import { qleverBox, cellsInView, cellLoader } from "../core/qlever.js";
 import { GLYPHS, pin } from "./places.js";
+import { SRC } from "../core/credits.js";
 
 const icon = (d) => `<svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="${d}"/></svg>`;
 Object.assign(GLYPHS, {
@@ -153,6 +154,7 @@ register({
   icon: icon(GLYPHS.tennis),
   needs: ["network"],
   sends: "район карты (QLever, OpenStreetMap), по щелчку — место (OpenStreetMap, Википедия)",
+  credits: [SRC.qlever],
   menu: prof.menu,
   enable(ctx) {
     ctxRef = ctx;

@@ -18,12 +18,14 @@ import { on, emit } from "./events.js";
 import { decoratePopups, closeAll, track } from "./popups.js";
 import * as settings from "./settings.js";
 import { saveFile } from "./save-file.js";
+import { SRC } from "./credits.js";
 
 register({
   id: "core/route",
   kind: "service",
   title: "Путь к точке",
   sends: "начало и конец пути — только по кнопке «Проложить путь» (сервер маршрутов OpenStreetMap)",
+  credits: [SRC.osrm],
 });
 const self = () => modules("service").find((m) => m.id === "core/route");
 

@@ -12,6 +12,7 @@ import { on, emit } from "../core/events.js";
 import { track, claimLayers } from "../core/popups.js";
 import { uiLanguage } from "../core/labels.js";
 import { qleverBox, cellsInView, cellLoader, osmTags } from "../core/qlever.js";
+import { SRC } from "../core/credits.js";
 
 const YELLOW = "#ffd600";
 const ICONS = {
@@ -243,6 +244,7 @@ function wireClick(ctx, id) {
   register({
     id: "layers/beaches", kind: "layer", group: "places", title: "Пляжи", hint: "Пляжи — с масштаба 10 км", icon: glyphSvg("beach"),
     needs: ["network"], sends: "район карты (QLever, OpenStreetMap)",
+    credits: [SRC.qlever],
     enable(c) {
       ctx = c; active = true;
       pointLayer(c, "beaches", { layout: { "icon-image": icon(c.map, "beach"), "icon-size": ["interpolate", ["linear"], ["zoom"], 9, 0.75, 14, 1, 16, 1.2] } });
@@ -374,6 +376,7 @@ function eeInfo(s, add, box) {
     id: "layers/kite-ee", kind: "layer", group: "hidden", title: "Кайт в Эстонии",
     hint: "Кайт-споты Эстонии: описание, допустимый ветер; с «Ветром» — зелёное кольцо, где ветер подходит", icon: glyphSvg("kitesurfing"),
     needs: ["network"], sends: "точка спота — погода и волна (Open-Meteo); при включённом ветре — споты в кадре (Open-Meteo)",
+    credits: [SRC.meteo],
     async enable(c) {
       ctx = c; eeActive = true;
       for (const k of ["kite-wave", "kite-bad"]) icon(c.map, k);
@@ -430,6 +433,7 @@ function eeInfo(s, add, box) {
   register({
     id: "layers/surf", kind: "layer", group: "hidden", title: "Сёрфинг", hint: "Сёрфинг, кайт и виндсёрфинг по всему миру", icon: glyphSvg("kitesurfing"),
     needs: ["network"], sends: "запрос мест для сёрфинга (QLever, OpenStreetMap); точка спота — погода и волна (Open-Meteo); при включённом ветре — споты в кадре (Open-Meteo)",
+    credits: [SRC.qlever, SRC.meteo],
     enable(c) {
       ctx = c; active = true;
       rings.enable(c, icon(c.map, "kitesurfing"));
@@ -498,6 +502,7 @@ function eeInfo(s, add, box) {
   register({
     id: "layers/trail-poi", kind: "layer", group: "hidden", title: "Значки у троп",
     needs: ["network"], sends: "район карты (QLever, OpenStreetMap)",
+    credits: [SRC.qlever],
     enable(c) {
       ctx = c; active = true;
       const map = c.map;

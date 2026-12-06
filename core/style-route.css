@@ -431,6 +431,17 @@ body.go-nav-off .go-menu {
   font-weight: 600;
 }
 
+/* строки модулей (core/credits.js) — под источниками карт, только в раскрытой ⓘ */
+.maplibregl-ctrl-attrib:not(.maplibregl-compact-show) .attrib-credits {
+  display: none;
+}
+
+.maplibregl-ctrl-attrib.maplibregl-compact-show .attrib-credits:not([hidden]) {
+  display: block;
+  text-align: left;
+  padding: 2px 0;
+}
+
 .maplibregl-ctrl-attrib.maplibregl-compact-show .attrib-version {
   display: block;
   /* по левому краю — вровень с текстом источников (Грегори 2026-11-10) */

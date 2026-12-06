@@ -21,6 +21,7 @@ import { qleverBox, osmTags } from "../core/qlever.js";
 import { uiLanguage } from "../core/labels.js";
 import { setStripItems, selectStripItem, openGallery } from "../core/photo-strip.js";
 import { cacheGet, cacheSet } from "../core/storage.js";
+import { SRC } from "../core/credits.js";
 
 const svg = (inner) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">${inner}</svg>`;
 const CAMERA = "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z";
@@ -647,6 +648,7 @@ const link = (href, parent) => el("a", { href, target: "_blank", rel: "noopener"
     color: WEBCAM_COLOR,
     needs: ["network"],
     sends: "запрос веб-камер (QLever, OpenStreetMap), по щелчку — камера (OpenStreetMap)",
+    credits: [SRC.qlever],
     enable(c) {
       ctx = c;
       const { map } = c;
