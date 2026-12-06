@@ -484,6 +484,18 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
     await run(settingsToggle);
   }
 
+  // программа целиком на устройстве (core/offline.js keepApp, sw.js): без «Скачать район» — все файлы, и
+  // неоткрывавшиеся, и библиотеки; раз на выпуск — повтор ничего не качает
+  if (want("core/sw")) {
+    const k = await run(`(async () => { await navigator.serviceWorker.ready; const o = await import("./core/offline.js"), st = await import("./core/settings.js"), v = await import("./core/version.js");
+      st.set("app.kept", null); await caches.delete("atlas-app"); const first = await o.keepApp(), again = await o.keepApp();
+      const keys = (await (await caches.open("atlas-app")).keys()).map((q) => q.url);
+      const has = (p) => keys.some((u) => u.endsWith(p));
+      return { first, again, kept: st.get("app.kept") === v.VERSION, n: keys.length, index: has("/index.html"), files: ["core/route.js", "layers/compass.js", "core/style.css", "manifest.json"].every(has),
+        lib: keys.some((u) => u.includes("unpkg.com/maplibre-gl@")) }; })()`);
+    check("без сети: программа целиком на устройстве — файлы, библиотеки, раз на выпуск", k.first && !k.again && k.kept && k.index && k.files && k.lib && k.n > 30, JSON.stringify(k));
+  }
+
   // «Скачать район» (core/offline.js, sw.js): маленький район — кнопка в настройках, пакет в списке, плитки
   // в «atlas-trip» (ключ OpenFreeMap без номера выпуска — плитка с чужим выпуском отдаётся с устройства),
   // шрифты, значки, файлы программы и библиотеки; большой район — кнопка неактивна с подсказкой; удалить

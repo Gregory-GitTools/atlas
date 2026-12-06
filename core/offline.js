@@ -18,6 +18,7 @@ import { cacheGet, cacheSet, cacheDelete, persist, keepForTrip } from "./storage
 import { repoFiles, repoText } from "./repo.js";
 import { emit, current } from "./events.js";
 import { modules } from "./modules.js";
+import { VERSION } from "./version.js";
 
 export const TRIP_CACHE = "atlas-trip";
 const APP_CACHE = "atlas-app"; // тот же, что в sw.js
@@ -154,12 +155,34 @@ async function appFiles() {
       ...text.matchAll(/["'](https:\/\/unpkg\.com\/[^"'`\s]+@\d[^"'`\s]*)["']/g),
     ].map((m) => m[1]);
     for (const f of found) {
-      if (/^(data:|blob:|mailto:|#)/.test(f) || f.includes("${")) continue;
+      if (/^(data:|blob:|mailto:|#)/.test(f) || f.includes("${") || /[\s,]/.test(f)) continue; // не путь: import(", ") в тексте
       const abs = /^https?:/.test(f) ? f : new URL(f, /^\.\.?\//.test(f) ? u : root).href;
       if ((abs.startsWith(root.href) || /^https:\/\/unpkg\.com\/.+@\d/.test(abs)) && !seen.has(abs)) queue.push(abs);
     }
   }
   return [...seen];
+}
+
+// программа целиком — на устройстве без «Скачать район» (ROADMAP: «Приложение открывается без сети»): раз на
+// выпуск, в фоне после загрузки — все файлы и библиотеки, а не только открывавшиеся. Не всё скачалось — повтор
+// при следующем открытии; в сети sw.js всё равно берёт свежие файлы
+export async function keepApp() {
+  if (!navigator.onLine || !("caches" in window) || settings.get("app.kept") === VERSION) return false;
+  const files = await appFiles(), app = await caches.open(APP_CACHE);
+  let next = 0, failed = 0;
+  const lane = async () => {
+    while (next < files.length) {
+      const u = files[next++];
+      const res = await fetch(u, { cache: "no-cache" }).catch(() => null);
+      if (!res?.ok) { if (res?.status !== 404) failed++; continue; } // 404 — такого файла нет, искать нечего
+      const blob = await res.blob(), type = res.headers.get("content-type") || "";
+      await app.put(u, new Response(blob, { headers: { "content-type": type } }));
+      if (u.endsWith("/")) await app.put(new URL("index.html", u).href, new Response(blob, { headers: { "content-type": "text/html" } }));
+    }
+  };
+  await Promise.all(Array.from({ length: 3 }, lane));
+  if (!failed) settings.set("app.kept", VERSION);
+  return !failed;
 }
 
 // название района: город или край в центре карты (Nominatim; только по нажатию «Скачать»)

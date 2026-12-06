@@ -1,6 +1,7 @@
 // Сервис-воркер Atlas.
 //  • Файлы программы — сначала сеть, потом кэш: в сети всегда свежая версия кода (телефон не держит
-//    старое — опыт travel-earth), без сети — то, что открывалось или скачано «Скачать район».
+//    старое — опыт travel-earth), без сети — с устройства: программу целиком кладёт туда core/offline.js keepApp
+//    раз на выпуск. Сеть есть, но не отвечает 4 с (роуминг) — тоже с устройства, если файл там есть
 //  • Библиотеки с номером версии (unpkg, jsdelivr) не меняются — сначала кэш (без сети тоже есть).
 //  • Карта (OpenFreeMap, высоты AWS): скачанная «Скачать район» плитка, шрифт, значок — сразу с
 //    устройства, и в сети тоже (роуминг дорогой); стиль и описание карты — сначала из сети (за 4 с),
@@ -27,12 +28,14 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.origin === location.origin) {
     e.respondWith(
-      fetch(req, { cache: "no-cache" })
-        .then((res) => {
+      (async () => {
+        const net = fetch(req, { cache: "no-cache" }).then((res) => {
           if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
           return res;
-        })
-        .catch(async () => (await caches.match(req)) || (req.mode === "navigate" && (await caches.match(req, { ignoreSearch: true }))) || Response.error()),
+        });
+        const kept = async () => (await caches.match(req)) || (req.mode === "navigate" && (await caches.match(req, { ignoreSearch: true })));
+        try { return await timeout(net, 4000); } catch { return (await kept()) || net.catch(() => Response.error()); }
+      })(),
     );
     return;
   }
