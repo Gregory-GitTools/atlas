@@ -6,7 +6,10 @@ importScripts("../core/bergamot-translator.js"); // путь с core/ — его
 
 const ALIGN = { model: 256, lex: 64, vocab: 64, srcvocab: 64, trgvocab: 64 };
 let engine = null, service = null;
-const pairs = new Map(); // «ru-en» → TranslationModel
+// «ru-en» → { model, mem }; в памяти — не больше MAX_PAIRS (пара ~40 МБ, память движка не бесконечна: на
+// одиннадцатой паре он падал) — давно не нужная выгружается
+const pairs = new Map();
+const MAX_PAIRS = 4;
 
 // настройки модели — как у Firefox (translations-engine.worker.js)
 const config = (modelName) => "\n" + Object.entries({
@@ -46,13 +49,23 @@ async function load(key, gz) {
   const vocabs = new engine.AlignedMemoryList();
   if (mem.vocab) vocabs.push_back(mem.vocab);
   else { vocabs.push_back(mem.srcvocab); vocabs.push_back(mem.trgvocab); }
-  pairs.set(key, new engine.TranslationModel(head.from, head.to, config(modelName), mem.model, mem.lex ?? null, vocabs, null));
+  while (pairs.size >= MAX_PAIRS) unload(pairs.keys().next().value);
+  pairs.set(key, { model: new engine.TranslationModel(head.from, head.to, config(modelName), mem.model, mem.lex ?? null, vocabs, null), mem: [...Object.values(mem), vocabs] });
 }
+
+function unload(key) {
+  const p = pairs.get(key);
+  pairs.delete(key);
+  for (const x of [p.model, ...p.mem]) try { x.delete(); } catch { /* уже отдана модели */ }
+}
+
+// нужная пара — в конец очереди (выгружаются те, что в начале)
+function touch(key) { const p = pairs.get(key); pairs.delete(key); pairs.set(key, p); return p.model; }
 
 function translate(keys, texts) {
   const msgs = new engine.VectorString(), opts = new engine.VectorResponseOptions();
   for (const t of texts) { msgs.push_back(t); opts.push_back({ qualityScores: false, alignment: false, html: false }); }
-  const [a, b] = keys.map((k) => pairs.get(k));
+  const [a, b] = keys.map(touch);
   const r = b ? service.translateViaPivoting(a, b, msgs, opts) : service.translate(a, msgs, opts);
   const out = [];
   for (let i = 0; i < r.size(); i++) out.push(r.get(i).getTranslatedText());

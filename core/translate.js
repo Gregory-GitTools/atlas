@@ -10,7 +10,9 @@ import * as settings from "./settings.js";
 const TRANSLATE_HOST = "https://gregory-gittools.github.io/atlas-translate/";
 const host = () => settings.get("translate.host") || TRANSLATE_HOST;
 const PIVOT = "en";
-const code = (lang) => String(lang || "").toLowerCase().split(/[-_]/)[0];
+// черногорский (cnr-ME в разговорнике) — боснийскими моделями: у Mozilla его нет, а боснийский — тот же язык и латиница
+const ALIAS = { cnr: "bs" };
+const code = (lang) => { const c = String(lang || "").toLowerCase().split(/[-_]/)[0]; return ALIAS[c] || c; };
 const langName = (lang) => { try { return new Intl.DisplayNames(["ru"], { type: "language" }).of(code(lang)) || lang; } catch { return lang; } };
 
 let index = null, asked = null;
@@ -65,14 +67,31 @@ function ask(msg, transfer = []) {
       const w = waiting.get(data.id);
       waiting.delete(data.id);
       data.err ? w?.reject(new Error(data.err)) : w?.resolve(data.out);
+      // движок упал (Aborted, память) — дальше он только ошибки отдаёт: следующий перевод — с новым
+      if (data.err && /abort|^\d+$|остановился/i.test(data.err)) restart();
     };
   }
   const id = ++seq;
   return new Promise((resolve, reject) => { waiting.set(id, { resolve, reject }); worker.postMessage({ ...msg, id }, transfer); });
 }
 
+function restart() {
+  worker?.terminate();
+  worker = null;
+  started = null;
+  for (const w of waiting.values()) w.reject(new Error("движок перевода перезапускается"));
+  waiting.clear();
+}
+
 // тексты (массив строк) с языка from на to; абзацы переводятся отдельно, пустые строки остаются
 export async function translate(texts, from, to, onProgress) {
+  try { return await translateOnce(texts, from, to, onProgress); } catch (e) {
+    if (worker) throw e;
+    return translateOnce(texts, from, to, onProgress); // движок упал и перезапущен — ещё раз, с чистой памятью
+  }
+}
+
+async function translateOnce(texts, from, to, onProgress) {
   const { keys, engine, pairs } = await files(from, to, onProgress);
   started ??= engine.arrayBuffer().then((wasm) => ask({ what: "start", wasm }, [wasm])).catch((e) => { started = null; throw e; });
   await started;

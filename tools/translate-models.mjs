@@ -4,14 +4,15 @@
 // английский (ru-en, en-ru, en-et, et-en…). Источник — коллекции Remote Settings Mozilla, те же, что у Firefox;
 // модели — MPL-2.0. Пара — один файл <из>-<в>.bin.gz: 4 байта длины шапки, шапка JSON (файлы: model, lex,
 // vocab), сами файлы подряд, всё сжато gzip (−30 %). Рядом index.json — список пар с размерами.
-// Без списка языков — языки разговорников travel-earth. Уже собранные пары не качаются заново.
+// Без списка языков — языки разговорников travel-earth (черногорский — боснийскими моделями, core/translate.js;
+// китайского у Mozilla нет); так сайт меньше 1 ГБ — мягкого предела GitHub Pages. Уже собранные пары не качаются заново.
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 
 const OUT = path.resolve(process.argv[2] || "");
 if (!process.argv[2]) { console.error("Укажите папку: node tools/translate-models.mjs ../atlas-translate"); process.exit(2); }
-const LANGS = (process.argv[3] || "ar,bs,el,es,et,fr,hr,hu,it,ja,pt,vi,de,fi,lv,lt,pl,tr,cs,sk,sl,bg,uk,nl").split(",").map((s) => s.trim()).filter(Boolean);
+const LANGS = (process.argv[3] || "ar,bs,el,es,et,fr,hr,hu,it,ja,pt,vi").split(",").map((s) => s.trim()).filter(Boolean);
 const SETTINGS = "https://firefox.settings.services.mozilla.com/v1/buckets/main/collections";
 const CDN = "https://firefox-settings-attachments.cdn.mozilla.net/";
 // движок и модели — как у Firefox ESR 140 (BERGAMOT_MAJOR_VERSION 2, модели 1.x–2.x): с его движком из
