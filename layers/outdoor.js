@@ -5,7 +5,8 @@
 // Щелчок — окно: вид, название, высота, описание, направления указателя, у пляжа — покрытие и
 // спасатели. Данные — QLever (core/qlever.js); у точек — теги из OSM API.
 import { kiteNow, kiteRate, isLight, dirsRu } from "../core/forecast.js";
-import { withWeather } from "../core/place-info.js";
+import { withWeather, translateRow } from "../core/place-info.js";
+import { translatorReady } from "../core/translate.js";
 import * as settings from "../core/settings.js";
 import { register, modules, toggle } from "../core/modules.js";
 import { on, emit } from "../core/events.js";
@@ -93,6 +94,7 @@ const photoPage = (image) => (/^https?:\/\//i.test(image) ? image : `https://com
 async function showInfo(ctx, f) {
   const p = f.properties;
   const ee = eeSpots.get(p.osm);
+  const ready = translatorReady(); // для «Перевести» у описания
   let tags = ee ? { name: ee.name } : null;
   if (!tags) tags = (await Promise.race([osmTags(p.osm).catch(() => null), new Promise((r) => setTimeout(r, 1500, null))])) || {};
   const lang = uiLanguage();
@@ -125,8 +127,14 @@ async function showInfo(ctx, f) {
       box.append(a);
     }
     add("popup-row", surface && surface[0].toUpperCase() + surface.slice(1));
-    add("popup-row", tags.description);
-    add("popup-row", tags.inscription);
+    await Promise.race([ready, new Promise((r) => setTimeout(r, 500))]);
+    // описание и надпись на щите — на языке места: «Перевести»
+    for (const text of [tags[`description:${lang}`] || tags.description, tags.inscription]) {
+      if (!text) continue;
+      add("popup-row", text);
+      const tr = text !== tags[`description:${lang}`] && translateRow(box.lastChild, text);
+      if (tr) box.append(tr);
+    }
     add("popup-row", tags.destination && `→ ${tags.destination.replace(/;/g, ", ")}`);
     if (/^https?:\/\//.test(tags.website || "")) {
       const row = Object.assign(document.createElement("div"), { className: "popup-row" });

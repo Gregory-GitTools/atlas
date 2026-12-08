@@ -81,6 +81,23 @@ export default async function ({ check, run, shot, sleep, want }) {
     && /apteek/i.test(cam.rows[0][0]) && /аптек/i.test(cam.rows[0][1]) && /[а-яё]/i.test(cam.rows[1][1]) && cam.picked === 1, JSON.stringify(cam));
   await run(`document.querySelector('[data-panel="languages"] .panel-btn[title=Закрыть]')?.click(); true`);
 
+  // текст без пометки языка (описание из OSM, подпись Commons): язык угадывается, «Перевести» — и обратно «Оригинал»
+  const guess = await run(`(async () => { const { guessLang } = await import("./core/guess-lang.js");
+    const g = ["The old lighthouse was built in 1860 and is open to visitors in summer.", "Vana tuletorn ehitati 1860. aastal ja see on suvel külastajatele avatud.",
+      "Vanha majakka rakennettiin vuonna 1860 ja se on avoinna kesällä.", "Der alte Leuchtturm wurde 1860 gebaut und ist im Sommer geöffnet.",
+      "Старый маяк построен в 1860 году.", "Tallinn 2019"].map(guessLang);
+    const { translateRow } = await import("./core/place-info.js");
+    const text = "View of the Old Town from the hill";
+    const el = Object.assign(document.createElement("div"), { textContent: text });
+    const row = translateRow(el, text), b = row?.querySelector("button");
+    b?.click();
+    for (let i = 0; i < 100 && b?.textContent !== "Оригинал"; i++) await new Promise((r) => setTimeout(r, 200));
+    const ru = el.textContent;
+    b?.click();
+    return { g, button: !!b, ru, back: el.textContent === text, none: translateRow(el, "Старый город с холма") === null }; })()`);
+  check("переводчик: язык описания или подписи угадывается (финский и немецкий — не эстонский), «Перевести» ↔ «Оригинал»",
+    JSON.stringify(guess.g) === JSON.stringify(["en", "et", null, null, "ru", null]) && guess.button && /[а-яё]/i.test(guess.ru) && guess.back && guess.none, JSON.stringify(guess));
+
   // флажок у поездки
   const flag = await run(`(async () => { (await import("./core/events.js")).emit("settings-open"); await new Promise((r) => setTimeout(r, 500));
     const c = document.querySelector('[data-key="trip.translate"]'); const r = { flag: !!c, checked: c?.checked, text: c?.parentElement.textContent };

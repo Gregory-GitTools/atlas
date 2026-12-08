@@ -18,6 +18,8 @@
 import { register, isMobile } from "../core/modules.js";
 import { track, claimLayers } from "../core/popups.js";
 import { qleverBox, osmTags } from "../core/qlever.js";
+import { translateRow } from "../core/place-info.js";
+import { translatorReady } from "../core/translate.js";
 import { uiLanguage } from "../core/labels.js";
 import { setStripItems, selectStripItem, openGallery } from "../core/photo-strip.js";
 import { cacheGet, cacheSet } from "../core/storage.js";
@@ -338,7 +340,10 @@ const link = (href, parent) => el("a", { href, target: "_blank", rel: "noopener"
     const img = el("img", { className: "popup-photo", src, alt: "" }, a);
     if (p.aspect) img.style.height = `${Math.round(260 * Math.min(p.aspect, 1.3))}px`;
     if (p.thumb) img.addEventListener("error", () => { img.src = p.thumb; }, { once: true });
-    el("div", { className: "popup-row", textContent: p.caption || file.replace(/\.[a-z0-9]+$/i, "").replace(/_/g, " ") }, box);
+    const caption = p.caption || file.replace(/\.[a-z0-9]+$/i, "").replace(/_/g, " ");
+    const row = el("div", { className: "popup-row", textContent: caption }, box);
+    const tr = translateRow(row, caption); // подпись чаще английская или на языке места
+    if (tr) box.append(tr);
     const credit = [p.author, p.date, p.license].filter(Boolean).join(" · ");
     if (credit) el("div", { className: "popup-sub", textContent: credit }, box);
     el("div", { className: "popup-sub", textContent: "Wikimedia Commons — щелчок по снимку откроет его страницу" }, box);
@@ -358,6 +363,7 @@ const link = (href, parent) => el("a", { href, target: "_blank", rel: "noopener"
     sends: "район карты (Wikimedia Commons)",
     enable(c) {
       ctx = c; active = true;
+      translatorReady(); // есть ли переводчик — к первому окну снимка
       const { map } = c;
       for (const [id, d] of images) if (!map.hasImage(id)) map.addImage(id, d, { pixelRatio: 2 });
       // Точки, которые на экране налезли бы друг на друга, собираются в один кружок с числом снимков

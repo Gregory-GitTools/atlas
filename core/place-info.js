@@ -12,6 +12,7 @@ import { emit } from "./events.js";
 import { SRC } from "./credits.js";
 import { track, anyOpen as popupOpen, closeAll, ownHit, clicksCaptured } from "./popups.js";
 import { translatorReady, canTranslate, translate } from "./translate.js";
+import { guessLang } from "./guess-lang.js";
 
 register({
   id: "core/place-info",
@@ -111,10 +112,11 @@ const linkRow = (href, text) => {
 };
 
 // статья не на языке интерфейса (нашлась только английская) — «Перевести» без сети (core/translate.js);
-// после перевода та же кнопка возвращает оригинал
-function translateRow(el, text, from) {
+// после перевода та же кнопка возвращает оригинал. Язык не известен (описание из OSM, подпись снимка) —
+// угадывается (core/guess-lang.js); не угадался или уже язык интерфейса — кнопки нет
+export function translateRow(el, text, from = guessLang(text)) {
   const to = uiLanguage();
-  if (!canTranslate(from, to)) return null;
+  if (!from || !canTranslate(from, to)) return null;
   const row = h("popup-row popup-translate", "");
   const b = h("text-btn", "Перевести", "button"), note = h("popup-note", "", "span");
   let done = null, shown = false;
@@ -154,7 +156,13 @@ export async function featureContent(f) {
     const tr = about.site !== uiLanguage() && translateRow(text, about.text, about.site);
     if (tr) box.append(tr);
     if (about.url) box.append(linkRow(about.url, "Википедия"));
-  } else if (tags.description) box.append(h("popup-wiki", tags.description));
+  } else if (tags.description) {
+    const own = tags[`description:${uiLanguage()}`];
+    const text = h("popup-wiki", own || tags.description);
+    box.append(text);
+    const tr = !own && translateRow(text, tags.description);
+    if (tr) box.append(tr);
+  }
   const rows = [
     tags.cuisine && `Кухня: ${tags.cuisine.replace(/;/g, ", ").replace(/_/g, " ")}`,
     tags.opening_hours && `Часы: ${tags.opening_hours}`,
