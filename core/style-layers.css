@@ -820,11 +820,9 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 .big-compass svg {
   width: min(70vw, 70vh);
   height: min(70vw, 70vh);
-  opacity: 0.55;
-  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.8));
 }
 
-/* буквы сторон света — снаружи круга, всегда прямо к экрану (положение — layers/compass.js) */
+/* буквы сторон света — по невидимому кругу (рамка — svg выше), всегда прямо к экрану (положение — layers/compass.js) */
 .big-compass .rose-letter {
   position: absolute;
   left: 50%;
