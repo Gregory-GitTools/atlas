@@ -820,8 +820,8 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 .big-compass svg {
   width: min(70vw, 70vh);
   height: min(70vw, 70vh);
-  opacity: 0.6;
-  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.8));
+  opacity: 0.9;
+  filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.9));
 }
 
 /* буквы сторон света — по кругу снаружи лучей (рамка — svg выше), всегда прямо к экрану (положение —
