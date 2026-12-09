@@ -820,26 +820,29 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 .big-compass svg {
   width: min(70vw, 70vh);
   height: min(70vw, 70vh);
+  opacity: 0.6;
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.8));
 }
 
-/* буквы сторон света — по невидимому кругу (рамка — svg выше), всегда прямо к экрану (положение — layers/compass.js) */
+/* буквы сторон света — по кругу снаружи лучей (рамка — svg выше), всегда прямо к экрану (положение —
+   layers/compass.js). Без заливки, тонким контуром — в лад с лучами (Грегори 2026-12-09); залита только С — красным */
 .big-compass .rose-letter {
   position: absolute;
   left: 50%;
   top: 50%;
-  color: #fff;
+  color: transparent;
+  -webkit-text-stroke: 1.2px rgba(255, 255, 255, 0.95);
   font: 700 min(5.5vw, 5.5vh) / 1 Arial, sans-serif;
-  opacity: 0.9;
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 0 1px #000;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+}
+
+.big-compass .rose-letter.minor {
+  font-size: min(3.8vw, 3.8vh);
+  -webkit-text-stroke-width: 1px;
 }
 
 .big-compass .rose-letter.north {
+  color: #ff4d42;
+  -webkit-text-stroke-color: #ff4d42;
   font-size: min(6.5vw, 6.5vh);
 }
-
-/* стороны света — своим цветом (Грегори 2026-12-05: «подкрась буквы компаса цветом»): север — красный, как клин
-   розы, юг — синий, восток — солнечный жёлтый, запад — зелёный */
-.big-compass .rose-letter[data-a="0"] { color: #ff4d42; }
-.big-compass .rose-letter[data-a="90"] { color: #ffc93c; }
-.big-compass .rose-letter[data-a="180"] { color: #4da3ff; }
-.big-compass .rose-letter[data-a="270"] { color: #5fd068; }
