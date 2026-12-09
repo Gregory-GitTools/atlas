@@ -1026,7 +1026,7 @@ try {
     && apk.attrib[0] === "rgb(38, 38, 44)" && apk.attrib[1] === "rgb(232, 232, 236)" && apk.attrib[2] === "rgb(232, 232, 236)"
     && apk.popup[0] === "rgb(38, 38, 44)" && apk.popup[1] === "rgb(232, 232, 236)" && apk.tip.includes("rgb(38, 38, 44)") && !apk.tip.includes("rgb(255, 255, 255)"), JSON.stringify(apk));
   // большой компас (ROADMAP «Навигация дальше»): кнопка «Компас» в барабане «Слои» — роза на середине карты, поворачивается
-  // и ложится вместе с картой, мимо щелчков; выключили — нет
+  // и ложится вместе с картой (на телефоне и магнитоле — пока датчик наклона молчит), мимо щелчков; выключили — нет
   const rose = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), m = atlas.map, v = { zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() };
     await atlas.toggle("layers/compass", true); m.jumpTo({ zoom: 14 }); await wait(50); m.jumpTo({ bearing: 30, pitch: 40 }); await wait(100);
     const box = document.querySelector(".big-compass"), svg = box?.querySelector("svg"), r = svg?.getBoundingClientRect(), c = m.getContainer().getBoundingClientRect();
@@ -1044,7 +1044,7 @@ try {
     out.northAt = at[0][0] < -w * 0.2 && at[0][1] < -w * 0.3;
     await atlas.toggle("layers/compass", false); out.gone = !document.querySelector(".big-compass"); m.jumpTo(v); return out; })()`);
   check("большой компас: «Компас» в «Слоях» — роза на середине карты, крутится и ложится с картой, щелчки проходят на карту; буквы С В Ю З снаружи круга, едут с ним и стоят прямо к экрану",
-    rose.shown && rose.centered && rose.through && rose.turn === (PHONE || CAR ? "rotateX(0deg) rotate(-30deg)" : "rotateX(40deg) rotate(-30deg)") && rose.letters === "СВЮЗ" && rose.upright && rose.flatUpright && rose.outside && rose.northAt && rose.gone, JSON.stringify(rose));
+    rose.shown && rose.centered && rose.through && rose.turn === "rotateX(40deg) rotate(-30deg)" && rose.letters === "СВЮЗ" && rose.upright && rose.flatUpright && rose.outside && rose.northAt && rose.gone, JSON.stringify(rose));
   // Грегори 2026-12-02: «Компас» — своей кнопкой прямо в барабане «Слои» (не в «Ещё»), значок во всю кнопку; режим «С»
   // кнопки компаса включает его, уход из «С» — выключает; на телефоне роза кренится за наклоном (гироскоп), на компьютере — нет
   const gyro = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), m = atlas.map, v = { zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() };

@@ -33,8 +33,11 @@ const touch = () => matchMedia("(hover: none)").matches || navigator.maxTouchPoi
 // роза — как диск, лежащий на столе: насколько подняли телефон, на столько она и ложится (минус FLAT), у
 // вертикального телефона видна под 15° к взгляду (наклон 75°); до FLAT° — плоская. Наклон карты на телефоне
 // розу не трогает — только телефон; на компьютере, как раньше, роза ложится с картой
+// Магнитола (Грегори 2026-12-09: «компас в машине не наклоняется»): сенсорная, а датчика наклона нет или он шлёт
+// одни нули — тогда роза ложится с картой, как на компьютере; первые живые данные датчика — роза переходит на него
+// плавно, с того наклона, что был
 const FLAT = 15, MAX = 75;
-let want = 0, lean = 0, raf = 0, lastT = 0;
+let want = 0, lean = 0, raf = 0, lastT = 0, gyro = false;
 const leanOf = (t) => Math.max(0, Math.min(MAX, t - FLAT));
 const glide = () => {
   raf = 0;
@@ -47,14 +50,15 @@ const glide = () => {
   if (lean !== want) raf = requestAnimationFrame(glide); else lastT = 0;
 };
 const onTilt = (e) => {
-  if (e.beta == null || e.gamma == null) return;
+  if (e.beta == null || e.gamma == null || (!gyro && !e.alpha && !e.beta && !e.gamma)) return;
+  if (!gyro) { gyro = true; lean = window.atlas?.map?.getPitch() || 0; }
   const r = Math.PI / 180, t = Math.acos(Math.max(-1, Math.min(1, Math.cos(e.beta * r) * Math.cos(e.gamma * r)))) / r;
   want = leanOf(t);
   if (!raf) raf = requestAnimationFrame(glide);
 };
 
 // для проверки: сенсорный ли экран и текущий крен
-window.atlasCompass = () => ({ touch: touch(), want, lean });
+window.atlasCompass = () => ({ touch: touch(), gyro, want, lean });
 
 // «С» на кнопке компаса (Грегори 2026-12-02: «увязать его с кнопкой компаса С. Не зря же мы её делали»):
 // перешли в «Север» — большой компас включается; ушли из «Севера» — выключается, если его включил «С»
@@ -92,7 +96,7 @@ register({
     const phone = touch();
     const letters = [...box.querySelectorAll(".rose-letter")];
     follow = () => {
-      const x = Math.round((phone ? lean : map.getPitch()) * 10) / 10, b = map.getBearing();
+      const x = Math.round((phone && gyro ? lean : map.getPitch()) * 10) / 10, b = map.getBearing();
       rose.style.transform = `rotateX(${x}deg) rotate(${-b}deg)`;
       // радиус — чуть за кругом розы (круг — 94 из 200); поворот и наклон сняты обратно: буква прямо к экрану
       const R = Math.round(rose.clientWidth * 0.55);
