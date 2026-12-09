@@ -1031,7 +1031,7 @@ try {
     await atlas.toggle("layers/compass", true); m.jumpTo({ zoom: 14 }); await wait(50); m.jumpTo({ bearing: 30, pitch: 40 }); await wait(100);
     const box = document.querySelector(".big-compass"), svg = box?.querySelector("svg"), r = svg?.getBoundingClientRect(), c = m.getContainer().getBoundingClientRect();
     const out = { shown: !!r?.width, centered: !!r && Math.abs((r.left + r.right) / 2 - (c.left + c.right) / 2) < 30, through: box && getComputedStyle(box).pointerEvents === "none",
-      rays: svg?.querySelectorAll("line").length, ring: !!svg?.querySelector("circle, path"), turn: svg?.style.transform, letters: [...box.querySelectorAll(".rose-letter")].map((t) => t.textContent).join("") };
+      rays: svg?.querySelectorAll("line").length, ring: !!svg?.querySelector("circle, path"), turn: svg?.style.transform, letters: [...box.querySelectorAll(".rose-letter")].map((t) => t.dataset.t).join("") };
     // буквы снаружи круга, едут с ним (С при повороте карты на 30° — вверху слева) и стоят прямо к экрану при любом наклоне
     const upright = () => [...box.querySelectorAll(".rose-letter")].every((el) => { const t = new DOMMatrix(getComputedStyle(el).transform);
       return [t.m11 - 1, t.m22 - 1, t.m33 - 1, t.m12, t.m13, t.m21, t.m23, t.m31, t.m32].every((v) => Math.abs(v) < 1e-3); });
@@ -1041,10 +1041,15 @@ try {
     const at = [...box.querySelectorAll(".rose-letter")].map((el) => { const q = el.getBoundingClientRect(); return [(q.left + q.right) / 2 - cx, (q.top + q.bottom) / 2 - cy]; });
     const w = svg.clientWidth; // рамка повёрнутой розы шире её самой
     out.outside = at.every(([x, y]) => Math.hypot(x, y) > w * 0.5);
+    // буквы не наезжают на лучи и при наклоне
+    m.jumpTo({ pitch: 60 }); await wait(100);
+    const ticks = [...svg.querySelectorAll("line")].map((l) => l.getBoundingClientRect());
+    out.clear = [...box.querySelectorAll(".rose-letter")].every((el) => { const q = el.getBoundingClientRect();
+      return ticks.every((t) => t.right < q.left || t.left > q.right || t.bottom < q.top || t.top > q.bottom); });
     out.northAt = at[0][0] < -w * 0.2 && at[0][1] < -w * 0.3;
     await atlas.toggle("layers/compass", false); out.gone = !document.querySelector(".big-compass"); m.jumpTo(v); return out; })()`);
   check("большой компас: «Компас» в «Слоях» — лучи-деления без круга и буквы С СВ В ЮВ Ю ЮЗ З СЗ по кругу на середине карты, круг крутится и ложится с картой, щелчки проходят на карту; буквы стоят прямо к экрану",
-    rose.shown && rose.rays === 48 && !rose.ring && rose.centered && rose.through && rose.turn === "rotateX(40deg) rotate(-30deg)" && rose.letters === "ССВВЮВЮЮЗЗСЗ" && rose.upright && rose.flatUpright && rose.outside && rose.northAt && rose.gone, JSON.stringify(rose));
+    rose.shown && rose.rays === 48 && !rose.ring && rose.centered && rose.through && rose.turn === "rotateX(40deg) rotate(-30deg)" && rose.letters === "ССВВЮВЮЮЗЗСЗ" && rose.upright && rose.flatUpright && rose.outside && rose.clear && rose.northAt && rose.gone, JSON.stringify(rose));
   await run(`(async () => { const m = atlas.map; await atlas.toggle("layers/compass", true); m.jumpTo({ zoom: 14, bearing: 30, pitch: 50 }); await new Promise((r) => setTimeout(r, 400)); return true; })()`);
   await shot("93-big-compass");
   await run(`atlas.toggle("layers/compass", false).then(() => { atlas.map.jumpTo({ bearing: 0, pitch: 0 }); return true; })`);

@@ -817,7 +817,7 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   pointer-events: none;
 }
 
-.big-compass svg {
+.big-compass > svg {
   width: min(70vw, 70vh);
   height: min(70vw, 70vh);
   opacity: 0.9;
@@ -825,24 +825,22 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 }
 
 /* буквы сторон света — по кругу снаружи лучей (рамка — svg выше), всегда прямо к экрану (положение —
-   layers/compass.js). Без заливки, тонким контуром — в лад с лучами (Грегори 2026-12-09); залита только С — красным */
+   layers/compass.js). Все в рост С, одной линией той же толщины, что лучи (Грегори 2026-12-10); С севера — красная, залитая */
 .big-compass .rose-letter {
   position: absolute;
   left: 50%;
   top: 50%;
-  color: transparent;
-  -webkit-text-stroke: 1.2px rgba(255, 255, 255, 0.95);
-  font: 700 min(5.5vw, 5.5vh) / 1 Arial, sans-serif;
-  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+  display: flex;
+  font: 700 min(6.5vw, 6.5vh) / 1 Arial, sans-serif;
+  filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.9));
 }
 
-.big-compass .rose-letter.minor {
-  font-size: min(3.8vw, 3.8vh);
-  -webkit-text-stroke-width: 1px;
+.big-compass .rose-letter svg {
+  height: 0.8em;
+  stroke: rgba(255, 255, 255, 0.95);
+  stroke-width: 1.2px;
 }
 
 .big-compass .rose-letter.north {
   color: #ff4d42;
-  -webkit-text-stroke-color: #ff4d42;
-  font-size: min(6.5vw, 6.5vh);
 }

@@ -14,7 +14,21 @@ const ticks = Array.from({ length: 48 }, (_, i) => {
   return `<line x1="100" y1="6" x2="100" y2="${6 + len}" stroke-width="${w}" vector-effect="non-scaling-stroke" transform="rotate(${i * 7.5} 100 100)"/>`;
 }).join("");
 const SIDES = [["С", 0], ["СВ", 45], ["В", 90], ["ЮВ", 135], ["Ю", 180], ["ЮЗ", 225], ["З", 270], ["СЗ", 315]];
-const LETTERS = SIDES.map(([t, a]) => `<span class="rose-letter${a ? "" : " north"}${a % 90 ? " minor" : ""}" data-a="${a}">${t}</span>`).join("");
+// буквы, кроме С севера, — одной линией той же толщины, что лучи, все в рост С (Грегори 2026-12-10: «одного размера
+// и одной линией. Без пустоты»): штрихи по высоте 1…13, ширина — вторым числом
+const GLYPH = {
+  С: ["M9.5 3.2C8.7 1.8 7.3 1 5.5 1 2.9 1 1 3.4 1 7s1.9 6 4.5 6c1.8 0 3.2-.8 4-2.2", 10.5],
+  В: ["M1.5 1v12h5c2.3 0 3.5-1.2 3.5-3.1S8.8 6.9 6.5 6.9h-5M6.5 6.9c1.9 0 2.9-1.1 2.9-2.9S8.4 1 6.5 1h-5", 11],
+  З: ["M1.3 3.3C2 1.8 3.6 1 5.3 1c2.4 0 3.8 1.3 3.8 3s-1.5 3-3.8 3H4.2M5.3 7c2.6 0 4.2 1.2 4.2 3s-1.7 3-4.2 3c-2 0-3.5-.8-4.3-2.4", 10.8],
+  Ю: ["M1.5 1v12M1.5 7h3M4.5 7a4.3 6 0 1 0 8.6 0 4.3 6 0 1 0-8.6 0", 14.5],
+};
+const word = (t) => {
+  let x = 0;
+  const d = [...t].map((ch) => { const [g, w] = GLYPH[ch], out = `<path transform="translate(${x} 0)" d="${g}"/>`; x += w + 1.2; return out; }).join("");
+  x -= 1.2;
+  return `<svg viewBox="0 0.2 ${x} 13.6" style="width:${(x / 13.6 * 0.8).toFixed(3)}em"><g fill="none" stroke-linecap="round" stroke-linejoin="round">${d}</g></svg>`;
+};
+const LETTERS = SIDES.map(([t, a]) => `<span class="rose-letter${a ? "" : " north"}" data-a="${a}" data-t="${t}">${a ? word(t) : t}</span>`).join("");
 const ROSE = `<svg viewBox="0 0 200 200"><g stroke="#fff">${ticks}</g></svg>${LETTERS}`;
 
 let box = null, rose = null, follow = null;
@@ -95,14 +109,19 @@ register({
     want = lean = lastT = 0;
     const phone = touch();
     const letters = [...box.querySelectorAll(".rose-letter")];
+    for (const el of letters) el.querySelectorAll("path").forEach((p) => p.setAttribute("vector-effect", "non-scaling-stroke"));
     follow = () => {
       const x = Math.round((phone && gyro ? lean : map.getPitch()) * 10) / 10, b = map.getBearing();
       rose.style.transform = `rotateX(${x}deg) rotate(${-b}deg)`;
-      // радиус — чуть за кругом розы (круг — 94 из 200); поворот и наклон сняты обратно: буква прямо к экрану
-      const R = Math.round(rose.clientWidth * 0.55);
+      // буква — у конца луча (94 из 200), поворот и наклон сняты обратно: буква прямо к экрану; от конца луча — ещё
+      // отступ по экрану наружу, на пол-буквы: у наклонённого круга дальние буквы иначе наезжают на шкалу
+      const R = rose.clientWidth * 0.47, cx = Math.cos(x * Math.PI / 180);
       for (const el of letters) {
-        const a = Math.round((Number(el.dataset.a) - b) * 10) / 10;
-        el.style.transform = `translate(-50%, -50%) rotateX(${x}deg) rotate(${a}deg) translateY(${-R}px) rotate(${-a}deg) rotateX(${-x}deg)`;
+        const a = Math.round((Number(el.dataset.a) - b) * 10) / 10, r = a * Math.PI / 180;
+        const ux = Math.sin(r), uy = -Math.cos(r) * cx, n = Math.hypot(ux, uy) || 1;
+        const gap = (Math.abs(ux / n) * el.offsetWidth + Math.abs(uy / n) * el.offsetHeight) / 2 + el.offsetHeight * 0.25;
+        el.style.transform = `translate(-50%, -50%) rotateX(${x}deg) rotate(${a}deg) translateY(${-R}px) rotate(${-a}deg) rotateX(${-x}deg) `
+          + `translate(${Math.round(ux / n * gap)}px, ${Math.round(uy / n * gap)}px)`;
       }
     };
     map.on("move", follow);
