@@ -515,7 +515,9 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
     check("без сети: «Скачать район на карте» в настройках, активна", ui.has && ui.on && ui.title === "Карта без сети", JSON.stringify(ui));
     // выбран свой голос — пакет берёт и его; такого голоса нет — пакет всё равно готов, без голоса
     await run(`(() => { const f = window.fetch; window.testVoiceAsked = false;
-      window.fetch = (u, ...rest) => { if (String(u).includes("ru_RU-nobody-medium")) window.testVoiceAsked = true; return f(u, ...rest); };
+      window.fetch = (u, ...rest) => { if (String(u).includes("ru_RU-nobody-medium")) window.testVoiceAsked = true;
+        // голос языка страны (с разговорниками) — не качать 77 МБ: «нет сети»
+        if (String(u).includes("et_EE-")) { window.testCountryAsked = true; return Promise.reject(new Error("нет сети")); } return f(u, ...rest); };
       return import("./core/settings.js").then((s) => { s.set("voice.piper", "ru_RU-nobody-medium"); return true; }); })()`);
     await run(`document.querySelector(".trip-dl").click(); true`);
     let prog = "";
@@ -538,8 +540,8 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
     check("без сети: файлы программы и библиотеки на устройстве", r.app > 30 && r.lib && r.nav && r.index, `${r.app} файлов`);
     check("без сети: скачанная плитка отдаётся с устройства и при новом выпуске карты", r.ctl && r.fake > 0, `${r.fake} байт`);
     const tv = await run(`(async () => { const t = (await import("./core/offline.js")).trips().at(-1); (await import("./core/settings.js")).set("voice.piper", null);
-      return { voice: t?.voice, tried: window.testVoiceAsked }; })()`);
-    check("пакет «поездка»: выбранный свой голос качается вместе с районом; не скачался — пакет готов без голоса", tv.voice === "" && tv.tried, JSON.stringify(tv));
+      return { voice: t?.voice, tried: window.testVoiceAsked, country: window.testCountryAsked, parts: t?.parts }; })()`);
+    check("пакет «поездка»: выбранный свой голос качается вместе с районом; не скачался — пакет готов без голоса; с разговорниками — и голос языка страны", tv.voice === "" && tv.tried && !!tv.country === !!tv.parts?.includes("разговорники"), JSON.stringify(tv));
     await shot("97-offline-settings");
     // экскурсии и разговорники: копии текстов и мест остановок у поездки переживают «Очистить историю просмотра»
     const tx = await run(`(async () => { const o = await import("./core/offline.js"), st = await import("./core/storage.js"); const t = o.trips().at(-1);

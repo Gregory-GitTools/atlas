@@ -946,7 +946,8 @@ try {
     lang.boxes && lang.right && lang.on.shown && lang.on.size !== "0px" && /^"\d/.test(lang.on.num) && lang.noLabels.body && lang.noLabels.shown && lang.noLabels.size === "0px" && /^"\d/.test(lang.noLabels.num)
     && !lang.none.shown && lang.noNumbers.shown && lang.noNumbers.num === "none" && lang.back, JSON.stringify(lang));
   // голос: в настройках — голос браузера и четыре своих (Piper), выбор кружком справа, «Послушать» рядом; свой голос
-  // не загрузился — читает голос браузера, строка состояния говорит почему; фразы чужого языка свой голос не читает
+  // не загрузился — читает голос браузера, строка состояния говорит почему; фраза на языке страны — голос браузера,
+  // голос языка качается в фоне (здесь Hugging Face «без сети» — «не скачался»); у хорватского голоса Piper нет
   // (сам Piper проверен вручную на настоящих голосах — 93 МБ в каждой проверке качать незачем)
   const voice = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     (await import("./core/events.js")).emit("settings-open"); await wait(400);
@@ -959,11 +960,16 @@ try {
     r.saved = set.get("voice.piper");
     set.set("voice.piper", "ru_RU-nobody-medium");
     const st = () => document.getElementById("status").textContent;
+    const f0 = window.fetch; window.fetch = (u, o) => (/huggingface/.test(String(u)) ? Promise.reject(new Error("нет сети")) : f0(u, o));
     document.getElementById("status").textContent = "";
-    await Promise.race([S.speakText("Проверка.", "it-IT"), wait(8000)]);
+    await Promise.race([S.speakText("Proovime.", "hr-HR"), wait(8000)]);
     r.foreign = st();
+    await Promise.race([S.speakText("Tere hommikust!", "et-EE"), wait(8000)]);
+    for (let i = 0; i < 20 && !/скачался/.test(st()); i++) await wait(200);
+    r.country = st();
     await Promise.race([S.speakText("Проверка."), wait(20000)]);
     r.fallback = st();
+    window.fetch = f0;
     document.getElementById("status").textContent = "";
     rows[0].querySelector("input").click();
     r.back = set.get("voice.piper");
@@ -971,7 +977,7 @@ try {
     return r; })()`);
   check("голос: в настройках голос браузера и четыре своих, кружок справа, «Послушать»; свой не загрузился — читает голос браузера",
     voice.titles.length === 5 && voice.titles[0] === "Голос браузера" && voice.titles[1] === "Ирина — свой голос" && voice.tries === 5 && voice.checked === 0 && voice.right
-    && voice.saved === "ru_RU-irina-medium" && voice.foreign === "" && voice.fallback === "Свой голос не загрузился — читает голос браузера" && voice.back === null, JSON.stringify(voice));
+    && voice.saved === "ru_RU-irina-medium" && voice.foreign === "" && voice.country === "Голос «эстонский» не скачался — читает голос браузера" && voice.fallback === "Свой голос не загрузился — читает голос браузера" && voice.back === null, JSON.stringify(voice));
   // ночной режим (ROADMAP): в Настройках «Авто» (по закату и восходу), «Всегда», «Выключен»; ночью окна тёмные,
   // светлая карта обращена фильтром, тёмная («Тёмная», «Спутник») — как есть; кнопки и подсказка не прыгают
   const night = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));

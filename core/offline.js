@@ -223,17 +223,25 @@ async function texts(box, country, want) {
 
 // выбранный свой голос (Piper) — тоже на устройство, чтобы аудиогид читал им без сети; он общий для всех
 // поездок (лежит в «Месте на устройстве», с пакетом не удаляется). Не скачался — пакет всё равно готов,
-// читать будет голос браузера; вернуть имя голоса или ""
-async function tripVoice(onProgress) {
+// читать будет голос браузера; с разговорниками — и голос языка страны (code — страна района, EE → эстонский),
+// если он у Piper есть; вернуть имена голосов («Ирина, эстонский») или ""
+async function tripVoice(onProgress, code) {
   const id = settings.get("voice.piper");
   if (!id) return "";
   const piper = await import("./piper.js");
-  const name = piper.VOICES.find((v) => v.id === id)?.name || id;
-  job.phase = `Скачивается голос «${name}»`;
-  onProgress?.();
-  const ok = await piper.download(id, (f, what) => { job.phase = `Скачивается ${what} — ${Math.round(f * 100)} %`; onProgress?.(); }).catch(() => false);
+  let lang = "";
+  try { if (code) lang = new Intl.Locale("und", { region: code.toUpperCase() }).maximize().language; } catch { /* нет страны */ }
+  const local = lang && piper.countryVoice(lang);
+  const want = [[id, piper.VOICES.find((v) => v.id === id)?.name || id], local && [local.id, local.name]].filter(Boolean);
+  const got = [];
+  for (const [v, name] of want) {
+    if (job.stopped) break;
+    job.phase = `Скачивается голос «${name}»`;
+    onProgress?.();
+    if (await piper.download(v, (f, what) => { job.phase = `Скачивается ${what} — ${Math.round(f * 100)} %`; onProgress?.(); }).catch(() => false)) got.push(name);
+  }
   job.phase = "";
-  return ok ? name : "";
+  return got.join(", ");
 }
 
 // переводчик с русского на язык страны района и обратно (core/translate.js) — тоже общий, в «Месте на
@@ -294,7 +302,7 @@ export async function downloadArea(map, onProgress, line = null, replace = []) {
     };
     await Promise.all(Array.from({ length: 6 }, lane));
     if (job.stopped) { await dropKeys(keys); return null; }
-    const voice = await tripVoice(onProgress);
+    const voice = await tripVoice(onProgress, want.phrases ? place.code : "");
     if (job.stopped) { await dropKeys(keys); return null; }
     const translator = want.translate && place.code ? await tripTranslator(place.code, onProgress) : "";
     if (job.stopped) { await dropKeys(keys); return null; }

@@ -6,8 +6,10 @@
 // читает русский текст сам: следующее предложение считается, пока звучит текущее; голос не загрузился или
 // сломался — читает голос браузера. **В приложении Android** (окно WebView) speechSynthesis нет — там читает
 // голос телефона, выбранный в его настройках (AtlasSpeech оболочки; Грегори 2026-11-29: «на Samsung перестал
-// слышать озвучку»)
+// слышать озвучку»). Выбран свой голос — **фразы на языке страны** тоже читает Piper, голосом этого языка
+// (COUNTRY в core/piper.js): ещё не скачан — сейчас читает голос браузера, а голос языка качается в фоне
 import * as settings from "./settings.js";
+import { models } from "./storage.js";
 
 const phone = !("speechSynthesis" in window) && window.AtlasSpeech;
 export const canSpeak = () => "speechSynthesis" in window || !!phone;
@@ -36,6 +38,24 @@ export function stopSpeech() {
 export function speakText(text, lang = "ru-RU") {
   const id = piperVoice();
   if (id && text && norm(lang).split("-")[0] === "ru") return speakPiper(text, id).catch(() => { status("Свой голос не загрузился — читает голос браузера"); return browserSpeak(text, lang); });
+  if (id && text) return speakCountry(text, lang);
+  return browserSpeak(text, lang);
+}
+
+// фраза на языке страны: голос языка на устройстве — читает он, нет — голос браузера, а голос языка качается
+let fetching = null;
+async function speakCountry(text, lang) {
+  piper ??= import("./piper.js");
+  const P = await piper;
+  const v = P.countryVoice(lang);
+  if (!v) return browserSpeak(text, lang);
+  const m = models();
+  if (m[`piper-${v.id}`] && m["piper-ort"] && m["piper-espeak"]) return speakPiper(text, v.id).catch(() => browserSpeak(text, lang));
+  if (!fetching) {
+    fetching = P.download(v.id, (f, what) => status(`Свой голос: скачивается ${what} — ${Math.round(f * 100)} %`))
+      .then(() => status(`Голос «${v.name}» скачан — дальше фразы читает он`), () => status(`Голос «${v.name}» не скачался — читает голос браузера`))
+      .finally(() => { fetching = null; });
+  }
   return browserSpeak(text, lang);
 }
 

@@ -19,6 +19,28 @@ export const VOICES = [
   { id: "ru_RU-dmitri-medium", name: "Дмитрий", male: true, license: "CC0" },
   { id: "ru_RU-ruslan-medium", name: "Руслан", male: true, license: "CC BY-NC-SA 4.0 — только некоммерческое" },
 ];
+// голоса языков стран — для фраз разговорников (ROADMAP «Голос»): по одному на язык, medium, лицензии свободные.
+// Нет у Piper: хорватского, боснийского, черногорского (sr_RS у него — лужицкие дикторы), японского (свой разбор
+// текста, не espeak), арабского (без огласовок espeak читает неверно) — их читает голос браузера
+export const COUNTRY = {
+  el: { id: "el_GR-rapunzelina-medium", license: "CC0" },
+  es: { id: "es_ES-davefx-medium", license: "CC0" },
+  et: { id: "et_EE-news-medium", speaker: "Mari", license: "CC BY" },
+  fr: { id: "fr_FR-siwis-medium", license: "CC BY 4.0" },
+  hu: { id: "hu_HU-anna-medium", license: "CC0" },
+  it: { id: "it_IT-paola-medium", license: "CC0" },
+  pt: { id: "pt_PT-tugão-medium", license: "CC0" },
+  vi: { id: "vi_VN-vais1000-medium", license: "CC BY 4.0" },
+};
+const langName = (c) => { try { return new Intl.DisplayNames(["ru"], { type: "language" }).of(c); } catch { return c; } };
+// голос Piper для языка фразы (et-EE → эстонский) или null
+export function countryVoice(lang) {
+  const c = String(lang || "").toLowerCase().split(/[-_]/)[0];
+  return COUNTRY[c] ? { ...COUNTRY[c], name: langName(c) } : null;
+}
+const countryOf = (id) => Object.keys(COUNTRY).find((c) => COUNTRY[c].id === id);
+const nameOf = (id) => VOICES.find((v) => v.id === id)?.name || (countryOf(id) ? langName(countryOf(id)) : id);
+const speakerOf = (id, config) => config.speaker_id_map?.[COUNTRY[countryOf(id)]?.speaker] ?? 0;
 export const VOICE_MB = 63, ENGINE_MB = 30; // голос и общая часть (движок и произношение) — для подписи до загрузки
 const pathOf = (id) => { const [lang, name, q] = id.split("-"); return `${HF}${lang.split("_")[0]}/${lang}/${name}/${q}/${id}.onnx`; };
 
@@ -60,7 +82,7 @@ async function configOf(id) {
 async function fetchAll(id, onProgress) {
   const config = await configOf(id);
   await engine(onProgress);
-  const name = VOICES.find((v) => v.id === id)?.name || id;
+  const name = nameOf(id);
   const blob = await model(`piper-${id}`, { url: pathOf(id), title: `Свой голос — ${name}` }, (f) => onProgress?.(f, `голос «${name}»`));
   return { config, blob };
 }
@@ -122,7 +144,7 @@ export async function synth(text, id, onProgress) {
     input_lengths: new ort.Tensor("int64", BigInt64Array.from([BigInt(seq.length)]), [1]),
     scales: new ort.Tensor("float32", Float32Array.from([inf.noise_scale ?? 0.667, inf.length_scale ?? 1, inf.noise_w ?? 0.8]), [3]),
   };
-  if (session.inputNames.includes("sid")) feeds.sid = new ort.Tensor("int64", BigInt64Array.from([0n]), [1]);
+  if (session.inputNames.includes("sid")) feeds.sid = new ort.Tensor("int64", BigInt64Array.from([BigInt(speakerOf(id, config))]), [1]);
   const res = await session.run(feeds);
   const pcm = Float32Array.from(res[session.outputNames[0]].data);
   let max = 0;
