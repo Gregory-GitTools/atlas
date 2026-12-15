@@ -28,8 +28,9 @@ const word = (t) => {
   x -= 1.2;
   return `<svg viewBox="0 0.2 ${x} 13.6" style="width:${(x / 13.6 * 0.8).toFixed(3)}em"><g fill="none" stroke-linecap="round" stroke-linejoin="round">${d}</g></svg>`;
 };
-const LETTERS = SIDES.map(([t, a]) => `<span class="rose-letter${a ? "" : " north"}" data-a="${a}" data-t="${t}">${a ? word(t) : t}</span>`).join("");
-const ROSE = `<svg viewBox="0 0 200 200"><g stroke="#fff">${ticks}</g></svg>${LETTERS}`;
+// цвета (Грегори 2026-12-15): С — красная, Ю — синяя, остальные — салатовые, лучи — оранжевые; оттенки — в CSS по карте
+const LETTERS = SIDES.map(([t, a]) => `<span class="rose-letter${a ? (a === 180 ? " south" : "") : " north"}" data-a="${a}" data-t="${t}">${a ? word(t) : t}</span>`).join("");
+const ROSE = `<svg viewBox="0 0 200 200"><g class="rose-ticks">${ticks}</g></svg>${LETTERS}`;
 
 let box = null, rose = null, follow = null;
 

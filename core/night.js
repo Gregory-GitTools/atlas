@@ -47,6 +47,8 @@ function apply() {
   const night = mode === "on" || (mode === "auto" && nightInfo().dark);
   const root = document.documentElement;
   root.classList.toggle("night-map", night && !darkMap);
+  // карта под картой тёмная (ночь, «Тёмная», «Спутник») — для своих рисунков поверх неё (большой компас)
+  root.classList.toggle("dark-map", night || darkMap);
   if (night === isNight()) return;
   root.classList.toggle("night", night);
   emit("night", { on: night });

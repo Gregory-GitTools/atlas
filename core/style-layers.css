@@ -806,8 +806,15 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 }
 
 /* большой компас поверх карты (layers/compass.js): прозрачный, на середине карты, ложится и крутится вместе с ней;
-   щелчки и пальцы проходят на карту; тень — чтобы белое читалось и на светлой карте */
+   щелчки и пальцы проходят на карту. Цветной (Грегори 2026-12-15): С — красная, Ю — синяя, остальные буквы — салатовые,
+   лучи — оранжевые. На светлой карте — оттенки темнее и белая кайма, на тёмной (ночь, «Тёмная», «Спутник» — `dark-map`
+   от core/night.js) — ярче и тёмная кайма */
 .big-compass {
+  --rose-tick: #e86a00;
+  --rose-side: #4c9a00;
+  --rose-south: #1a56e8;
+  --rose-north: #e53228;
+  --rose-halo: rgba(255, 255, 255, 0.95);
   position: absolute;
   inset: 0;
   display: flex;
@@ -821,7 +828,19 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   width: min(70vw, 70vh);
   height: min(70vw, 70vh);
   opacity: 0.9;
-  filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.9));
+  filter: drop-shadow(0 0 0.8px var(--rose-halo)) drop-shadow(0 0 0.8px var(--rose-halo));
+}
+
+.big-compass .rose-ticks {
+  stroke: var(--rose-tick);
+}
+
+:root.dark-map .big-compass {
+  --rose-tick: #ff9a3c;
+  --rose-side: #a6ff4d;
+  --rose-south: #5aa2ff;
+  --rose-north: #ff4d42;
+  --rose-halo: rgba(0, 0, 0, 0.9);
 }
 
 /* буквы сторон света — по кругу снаружи лучей (рамка — svg выше), всегда прямо к экрану (положение —
@@ -832,15 +851,19 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   top: 50%;
   display: flex;
   font: 700 min(6.5vw, 6.5vh) / 1 Arial, sans-serif;
-  filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.9));
+  filter: drop-shadow(0 0 0.8px var(--rose-halo)) drop-shadow(0 0 0.8px var(--rose-halo));
 }
 
 .big-compass .rose-letter svg {
   height: 0.8em;
-  stroke: rgba(255, 255, 255, 0.95);
+  stroke: var(--rose-side);
   stroke-width: 1.2px;
 }
 
+.big-compass .rose-letter.south svg {
+  stroke: var(--rose-south);
+}
+
 .big-compass .rose-letter.north {
-  color: #ff4d42;
+  color: var(--rose-north);
 }
