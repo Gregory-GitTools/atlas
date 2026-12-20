@@ -236,7 +236,7 @@ export function chart(s, st, changed, point) {
     const hover = (i) => {
       const p = prof[i];
       cursor.setAttribute("x1", x(p[0])); cursor.setAttribute("x2", x(p[0])); cursor.setAttribute("visibility", "visible");
-      read.textContent = [km(p[0]), p[1] != null && `${Math.round(p[1])} м`, p[2] != null && `${dec(p[2], 1)} км/ч`, clock(p[3][3])].filter(Boolean).join(" · ");
+      read.textContent = [km(p[0]), p[1] != null && `${Math.round(p[1])} м`, (p[4] ?? p[2]) != null && `${dec(p[4] ?? p[2], 1)} км/ч`, clock(p[3][3])].filter(Boolean).join(" · ");
       point(p[3]);
     };
     svgEl.addEventListener("pointermove", (ev) => hover(at(ev.clientX)));

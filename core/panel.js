@@ -75,7 +75,7 @@ export function createPanel({ id, title, icon = "", side = "right" }) {
   const panel = { id, side, el, body, setMin, closers, open: () => open(id), close: () => close(id), toggle: () => (openId === id ? close(id) : open(id)),
     setTitle: (text) => { name.querySelector("span").textContent = text; },
     // свой значок для части окна (Дубликаты в «Моих альбомах»); без аргумента — снова значок окна
-    setIcon: (svg = ownIcon) => { if (svg === icon) return; icon = svg; name.querySelector("svg")?.remove(); name.insertAdjacentHTML("afterbegin", svg); },
+    setIcon: (svg = ownIcon) => { if (svg === icon) return; icon = svg; for (const x of [...name.children].slice(0, -1)) x.remove(); name.insertAdjacentHTML("afterbegin", svg); },
     addButton: (icon, title, fn) => { const b = iconButton(icon, title); b.addEventListener("click", fn); head.insertBefore(b, side === "left" ? foldBtn : closeBtn); return b; },
     onClose: (fn) => closers.push(fn) };
   panels.set(id, panel);

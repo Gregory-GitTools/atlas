@@ -90,7 +90,7 @@ export function climb(eles) {
 }
 export function stats(t) {
   let dist = 0, moving = 0, up = 0, down = 0, maxEle = -Infinity, minEle = Infinity, maxSpeed = 0;
-  const profile = []; // [расстояние от начала, высота, скорость км/ч, точка]
+  const profile = []; // [расстояние от начала, высота, скорость км/ч, точка, скорость в самой точке]
   for (const seg of t.segs) {
     const [u, d] = climb(seg.map((p) => p[2]));
     up += u;
@@ -114,12 +114,13 @@ export function stats(t) {
       profile.push([dist, p[2], speed, p]);
     });
   }
-  // скорость на графике — сглаженная (среднее по соседним 7 точкам): у GPS скачки
+  // скорость на графике — сглаженная (среднее по соседним 7 точкам): у GPS скачки; настоящая, в самой точке, — пятым
+  // числом: по ней видно, где стоял (Грегори 2026-12-21: резать трек там, где скорость 0)
   const sm = profile.map((x, i) => {
     const w = profile.slice(Math.max(0, i - 3), i + 4).map((y) => y[2]).filter((v) => v != null);
     return w.length ? w.reduce((a, b) => a + b, 0) / w.length : null;
   });
-  profile.forEach((x, i) => { x[2] = sm[i]; if (sm[i] != null) maxSpeed = Math.max(maxSpeed, sm[i]); });
+  profile.forEach((x, i) => { x[4] = x[2]; x[2] = sm[i]; if (sm[i] != null) maxSpeed = Math.max(maxSpeed, sm[i]); });
   const all = t.segs.flat(), times = all.map((p) => p[3]).filter(Boolean);
   const total = times.length > 1 ? times[times.length - 1] - times[0] : 0;
   return { dist, total, moving, up, down, maxSpeed, points: all.length,

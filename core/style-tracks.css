@@ -35,36 +35,55 @@
   padding-left: 0;
 }
 
-.tk-when {
-  margin: 4px 6px 6px;
+/* вид активности в шапке — значок в кружке цвета трека, нажатие — виды и цвета */
+.tk-head-dot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  box-sizing: border-box;
+  color: #fff;
+  cursor: pointer;
 }
 
-/* плитки не шире окна (Грегори 2026-11-22: на телефоне вылезали за край): колонки сжимаются, длинное — переносом */
+/* цифры трека — таблицей в два столбика: название слева, значение справа (Грегори 2026-12-21) */
 .tk-facts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  display: flex;
+  flex-direction: column;
   margin: 0 6px 10px;
 }
 
 .tk-fact {
   display: flex;
-  flex-direction: column;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
   min-width: 0;
-  overflow-wrap: anywhere;
-  padding: 6px 8px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--tone-track) 8%, var(--panel));
+  padding: 5px 2px;
+  border-top: 1px solid var(--line);
+}
+
+.tk-fact:first-child {
+  border-top: none;
 }
 
 .tk-fact b {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .tk-fact span {
+  min-width: 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .tk-chart {
@@ -321,14 +340,25 @@
   box-shadow: var(--shadow);
 }
 
-/* список видов от долгого нажатия на заголовок открытого трека — сверху окна */
+/* список видов и цвета от значка в шапке открытого трека — сверху окна */
 .tk-kind-head {
+  position: sticky;
+  top: 0;
+  z-index: 6;
   height: 0;
   margin: 0 6px;
 }
 
 .tk-kind-head .tk-kind-list {
   top: 0;
+  overflow-y: auto;
+}
+
+.tk-kind-list .tk-colors {
+  flex: none;
+  padding: 6px 8px 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
 }
 
 .tk-kind-list[hidden] {
@@ -479,6 +509,7 @@
 /* отрезки по км */
 .tk-split-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   margin: 4px 6px 6px;
@@ -506,41 +537,54 @@
   background: color-mix(in srgb, var(--tone-track) 12%, var(--panel));
 }
 
-.tk-splits {
-  width: calc(100% - 12px);
+/* отрезки и круги — столбцами; столбцы прокручиваются вбок внутри окна, названия строк стоят на месте */
+.tk-splits-wrap {
   margin: 0 6px 10px;
-  border-collapse: collapse;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.tk-splits {
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
-.tk-splits th {
-  color: var(--muted);
-  font-weight: normal;
-  text-align: right;
-  padding: 2px 4px;
-}
-
+.tk-splits th,
 .tk-splits td {
+  padding: 4px 6px;
   text-align: right;
-  padding: 4px;
+  white-space: nowrap;
   border-top: 1px solid var(--line);
 }
 
-.tk-splits th:first-child,
-.tk-splits td:first-child {
+.tk-splits thead th {
+  border-top: none;
+  font-weight: 600;
+}
+
+.tk-splits tr > th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding-left: 0;
+  background: var(--panel);
+  color: var(--muted);
+  font-weight: normal;
   text-align: left;
 }
 
-.tk-splits tbody tr {
+.tk-splits tr > :not(:first-child) {
+  min-width: 44px;
   cursor: pointer;
 }
 
-.tk-splits tbody tr:hover {
+.tk-splits tr > :not(:first-child):hover {
   background: var(--panel-hover);
 }
 
-.tk-splits tbody tr.on {
+.tk-splits tr > .on {
   background: color-mix(in srgb, #ff6d00 14%, var(--panel));
 }
 
@@ -664,11 +708,6 @@
   right: 0;
 }
 
-.tk-splits th {
-  white-space: normal;
-  line-height: 1.15;
-  vertical-align: bottom;
-}
 
 
 /* список раздела в его панели (страны, языки) — флаг или значок слева */

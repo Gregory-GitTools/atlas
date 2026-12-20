@@ -42,6 +42,11 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
       return `<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk><trkseg>${pts.map(([lat, lon], i) => `<trkpt lat="${lat.toFixed(7)}" lon="${lon.toFixed(7)}"><ele>10</ele><time>${new Date(Date.UTC(2026, 11, 19, 9, 0, i * 3)).toISOString()}</time></trkpt>`).join("")}</trkseg></trk></gpx>`; };
     const lp3 = await run(`${ts}.lapsOf(${JSON.stringify(offLoop(113))})`);
     check("треки: круги — ушёл с петли не там, где вошёл: остаток по петле — третий круг, короче", lp3.length === 3 && lp3[2].dist > 100 && lp3[2].dist < 380, JSON.stringify(lp3));
+    // название в окне — без даты и вида; сменили вид — слово в названии тоже
+    const np = await run(`(() => { const p = ${ts}.nameParts("2026.12.20 16:23:27 — прогулка, Рандвере"), q = ${ts}.nameParts("2026.12.19 12_54_45 — бег, Лаагна");
+      return { p, q, run: ${ts}.joinName({ ...p, kind: "run" }), own: ${ts}.nameParts("Бег вокруг озера") }; })()`);
+    check("треки: название — без даты и вида активности, смена вида меняет слово", np.p.place === "Рандвере" && np.p.kind === "walk" && np.q.place === "Лаагна"
+      && np.run === "2026.12.20 16:23:27 — бег, Рандвере" && np.own.place === "Бег вокруг озера", JSON.stringify(np));
     await run(openLayers("content/tracks"));
     await sleep(500);
     // горные лыжи (выдуманная гора): три раза подъёмник 200 м вверх медленно и спуск 200 м вниз быстро;
@@ -127,7 +132,7 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
     // оформление: название, цвет, заметка — сразу сохраняются; цвет — на карте, заметку находит поиск
     const look = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const n = document.querySelector(".tk-name"); n.value = "Вокруг озера"; n.dispatchEvent(new Event("change"));
-      const t = document.querySelector(".panel:not([hidden]) .panel-title span").textContent;
+      const t = document.querySelector(".tk-name").value, head = document.querySelector(".panel:not([hidden]) .panel-title span").textContent;
       document.querySelectorAll(".tk-color")[5].click();
       const note = document.querySelector(".tk-note"); note.value = "Пикник у маяка"; note.dispatchEvent(new Event("change"));
       await wait(300);
@@ -139,8 +144,8 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
       [...document.querySelectorAll('[data-panel="tracks"] .tr-row')].find((r) => r.textContent.includes("Вокруг озера")).click(); await wait(800);
       const n2 = document.querySelector(".tk-name"); n2.value = "Проверочный трек"; n2.dispatchEvent(new Event("change"));
       document.querySelectorAll(".tk-color")[0].click();
-      return { t, color, found, icon, note: document.querySelector(".tk-note").value, open: ${ts}.stats().open }; })()`);
-    check("треки: оформление — название, цвет на карте и в списке, заметку находит поиск", look.t === "Вокруг озера" && look.color === "#e53935"
+      return { t, head, color, found, icon, note: document.querySelector(".tk-note").value, open: ${ts}.stats().open }; })()`);
+    check("треки: оформление — в шапке дата дд/мм/гггг чч:мм:сс, название, цвет на карте и в списке, заметку находит поиск", look.t === "Вокруг озера" && /^\d\d\/\d\d\/\d{4} \d\d:\d\d:\d\d$/.test(look.head) && look.color === "#e53935"
       && JSON.stringify(look.found) === '["Вокруг озера"]' && /229, 57, 53/.test(look.icon) && look.note === "Пикник у маяка" && look.open === "Проверочный трек", JSON.stringify(look));
     // график: точка бежит по треку
     const here = await run(`(() => { const r = document.querySelector(".tk-chart svg").getBoundingClientRect();
@@ -152,10 +157,10 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
     check("треки: на графике — высшая и низшая точка, наибольшая скорость", marks.includes("▲ 25 м") && marks.includes("▼ 5 м") && marks.some((m) => /^11,9 км\/ч$/.test(m)), JSON.stringify(marks));
     await shot("99b-tracks");
     // правка: наибольшие скорость и высота, отрезки по км; выбрать вторую половину — оставить её; «Назад»
-    const ed0 = await run(`({ labels: [...document.querySelectorAll(".tk-fact span")].map((x) => x.textContent), splits: document.querySelectorAll(".tk-splits tbody tr").length,
+    const ed0 = await run(`({ labels: [...document.querySelectorAll(".tk-fact span")].map((x) => x.textContent), splits: document.querySelectorAll(".tk-splits thead th").length - 1,
       kind: !!document.querySelector(".tk-kind") || !!document.querySelector('[data-panel="tracks"] .panel-title svg'), trim: document.querySelector(".tk-edit .text-btn").disabled })`);
     check("треки: максимальная скорость и высота, вид активности, отрезки по 1 км", ["максимальная скорость", "максимальная высота", "минимальная высота", "средняя скорость"].every((l) => ed0.labels.includes(l)) && ed0.splits === 2 && ed0.kind && ed0.trim, JSON.stringify(ed0));
-    const row1 = await run(`[...document.querySelectorAll(".tk-splits tbody tr:first-child td")].map((td) => td.textContent)`);
+    const row1 = await run(`[...document.querySelectorAll(".tk-splits tr")].map((tr) => tr.children[1].textContent)`);
     check("треки: отрезок — «0–1» км, время, средняя и макс. скорость, набор, сброс, высота", row1[0] === "0–1" && /^\d+:\d\d$/.test(row1[1]) && row1[3] && /^\d+–\d+$/.test(row1[6]), JSON.stringify(row1));
     // колёсико над графиком — крупнее, ползунок показывает видимую часть
     const zm = await run(`(async () => { const svg = document.querySelector(".tk-chart svg"), r = svg.getBoundingClientRect();
@@ -187,17 +192,17 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
     check("треки: при сдвиге графика масштаб высоты не меняется", steady.after > steady.before, JSON.stringify(steady));
     check("треки: ползунок — край тянется (крупнее), середина двигает", /^крупно: 0 м – /.test(gp.zoomed) && /^крупно: /.test(gp.moved) && gp.moved !== gp.zoomed, JSON.stringify(gp));
     // вид активности — список с чёрно-белыми значками
-    // вид активности — значком в шапке окна, долгое нажатие на заголовок — список (Грегори 2026-11-22); на
-    // компьютере ещё и кнопкой в окне, на телефоне — только в шапке
+    // вид активности — значком в цветном кружке в шапке окна, нажатие — список видов и цвета (Грегори 2026-12-21)
     const kp = await run(`(async () => { const head = ${ts}.headKind(); await new Promise((ok) => setTimeout(ok, 100));
       const items = [...document.querySelectorAll(".tk-kind-list:not([hidden]) .tk-kind-item")]; const names = items.map((i) => i.textContent);
       items.find((i) => i.textContent === "Кайтсёрфинг").click(); await new Promise((ok) => setTimeout(ok, 400));
       const t = document.querySelector('[data-panel="tracks"] .panel-title');
-      return { head, names, chosen: t.title.split(" — ")[0], svg: !!t.querySelector("svg[fill=currentColor]"), gone: !document.querySelector(".tk-kind-head"),
+      const dot = t.querySelector(".tk-head-dot");
+      return { head, names, chosen: t.title.split(" — ")[0], svg: !!dot?.querySelector("svg[fill=currentColor]"), dot: dot?.style.background || "", gone: !document.querySelector(".tk-kind-head"),
         btn: document.querySelector(".tk-kind-btn")?.textContent || null }; })()`);
-    check("треки: вид активности — в шапке, долгое нажатие — список со значками; на телефоне кнопки в окне нет",
-      kp.head && kp.names.includes("Лыжи беговые") && kp.names.includes("Лыжи горные") && kp.names.includes("Кайтсёрфинг") && kp.chosen === "Кайтсёрфинг" && kp.svg && kp.gone
-      && (PHONE ? kp.btn === null : kp.btn === "Кайтсёрфинг"), JSON.stringify(kp));
+    check("треки: вид активности — значок в цветном кружке в шапке, нажатие — список со значками; кнопки в окне нет",
+      kp.head && kp.names.includes("Лыжи беговые") && kp.names.includes("Лыжи горные") && kp.names.includes("Кайтсёрфинг") && kp.chosen === "Кайтсёрфинг" && kp.svg && kp.dot && kp.gone
+      && kp.btn === null, JSON.stringify(kp));
     await run(`${ts}.select(0.5, 1).then(() => true)`);
     await sleep(300);
     const ed1 = await run(`({ info: document.querySelector(".tk-sel-info").textContent, sel: atlas.map.getSource("tracks-sel").serialize().data.features.length })`);

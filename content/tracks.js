@@ -583,11 +583,32 @@ const KINDS = [
 ];
 const kindOf = (id) => KINDS.find((k) => k[0] === id);
 
+// название в окне — без даты в начале и без вида активности (они в шапке, Грегори 2026-12-21): «2026.12.20 16:23:27 —
+// бег, Пирита» → «Пирита»; в списке треков и в файле — полностью. Сменили вид — слово в названии тоже
+const STAMP = /^\d{4}[.\-]\d\d[.\-]\d\d[ _T]\d\d[:._]\d\d(?:[:._]\d\d)?\s*(?:—\s*)?/;
+function nameParts(name = "") {
+  const m = STAMP.exec(name), date = m ? m[0].replace(/[\s—]+$/, "") : "";
+  let place = m ? name.slice(m[0].length) : name;
+  const k = KINDS.find(([, n]) => place.toLowerCase().startsWith(n.toLowerCase()) && /^(,|$)/.test(place.slice(n.length)));
+  if (k) place = place.slice(k[1].length).replace(/^,\s*/, "");
+  return { date, kind: k?.[0] || null, place };
+}
+const joinName = ({ date, kind, place }) => [date, [kindOf(kind)?.[1].toLowerCase(), place].filter(Boolean).join(", ")].filter(Boolean).join(" — ");
+// дата и время начала — в шапке окна: дд/мм/гггг чч:мм:сс
+function stampOf(t) {
+  const at = t.segs.flat().find((p) => p[3])?.[3] || t.date;
+  if (!at) return t.name;
+  const d = new Date(at), z = (n) => String(n).padStart(2, "0");
+  return `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+}
+
 // цифры трека — плитки; у горных лыж — спуски и подъёмы, скорость только на спусках
-function factTiles(s, ski) {
+// (таблицей в два столбика: название и значение, Грегори 2026-12-21)
+function factTiles(s, ski, when = "") {
   const facts = h("div", "tk-facts");
   const fact = (label, value) => { if (!value) return; const f = h("div", "tk-fact"); f.append(h("b", "", value), h("span", "", label)); facts.append(f); };
   fact("расстояние", km(s.dist));
+  fact("время", when);
   if (ski) {
     fact("спусков", String(ski.runs.length));
     fact("подъёмов", String(ski.lifts.length));
@@ -615,29 +636,16 @@ function factTiles(s, ski) {
 // оформление: название, цвет, заметка — сохраняются сразу, на этом устройстве (и в файле GPX: название и заметка)
 function looks(t) {
   const wrap = h("div", "tk-looks");
-  const name = Object.assign(h("input", "tk-name"), { value: t.name, placeholder: "Название трека", title: "Название трека — можно поменять" });
+  const name = Object.assign(h("input", "tk-name"), { value: nameParts(t.name).place, placeholder: "Название трека", title: "Название трека — можно поменять" });
   name.addEventListener("keydown", (e) => e.key === "Enter" && name.blur());
   name.addEventListener("change", () => {
-    t.name = name.value.trim() || t.name;
-    name.value = t.name;
+    const p = nameParts(t.name), v = name.value.trim();
+    if (v) t.name = joinName({ ...p, place: v });
+    name.value = nameParts(t.name).place;
     persist(t);
-    panel.setTitle(t.name);
   });
-  const colors = h("div", "tk-colors");
-  for (const c of COLORS) {
-    const b = h("button", "tk-color" + ((t.color || COLOR) === c ? " on" : ""));
-    b.style.background = c;
-    b.title = "Цвет трека на карте";
-    b.addEventListener("click", () => {
-      t.color = c === COLOR ? undefined : c;
-      persist(t);
-      for (const x of colors.children) x.classList.toggle("on", x === b);
-      draw();
-    });
-    colors.append(b);
-  }
-  const note = Object.assign(h("textarea", "tk-note"), { value: t.note || "", rows: 2,
-    placeholder: "Заметка: что запомнилось, с кем были, где перекусили…", title: "Заметка к треку — её находит и поиск" });
+  const colors = colorRow(t, () => { draw(); headKind(t); });
+  const note = Object.assign(h("textarea", "tk-note"), { value: t.note || "", rows: 2, placeholder: "Заметка:", title: "Заметка к треку — её находит и поиск" });
   let timer = null;
   note.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { t.note = note.value.trim(); persist(t); }, 500); });
   note.addEventListener("change", () => { clearTimeout(timer); t.note = note.value.trim(); persist(t); });
@@ -648,37 +656,53 @@ function looks(t) {
   wrap.append(name, colors, note);
   return wrap;
 }
+function colorRow(t, picked) {
+  const colors = h("div", "tk-colors");
+  for (const c of COLORS) {
+    const b = h("button", "tk-color" + ((t.color || COLOR) === c ? " on" : ""));
+    b.style.background = c;
+    b.title = "Цвет трека на карте";
+    b.addEventListener("click", () => {
+      t.color = c === COLOR ? undefined : c;
+      persist(t);
+      for (const x of colors.children) x.classList.toggle("on", x === b);
+      picked();
+    });
+    colors.append(b);
+  }
+  return colors;
+}
 
-// вид активности открытого трека — значком в шапке окна; долгое нажатие (или правая кнопка) — список видов
+// вид активности открытого трека — значком в кружке цвета трека в шапке окна; нажатие — список видов и цвета
+// (Грегори 2026-12-21; раньше — долгое нажатие на заголовок)
 let headTrack = null;
 function headKind(t) {
   headTrack = t;
   const k = kindOf(t.kind);
-  panel.setIcon(k ? mdi(k[2], 20) : trackIcon(18));
+  panel.setIcon(`<i class="tk-head-dot" style="background:${t.color || COLOR}">${k ? mdi(k[2], 20) : trackIcon(18)}</i>`);
   const title = panel.el.querySelector(".panel-title");
-  title.title = `${k ? k[1] : "Вид активности"} — подержите, чтобы сменить`;
+  title.title = `${k ? k[1] : "Вид активности"} — нажмите на значок, чтобы сменить вид и цвет`;
   if (title.dataset.kindHold) return;
   title.dataset.kindHold = "1";
-  let timer = 0, at = null;
   const open = () => {
     const t = headTrack;
     if (!t || !openId) return;
     panel.el.querySelector(".tk-kind-head")?.remove();
-    const wrap = kindPicker(t, () => { wrap.remove(); openTrack(openId, true); });
+    const was = t.kind, done = () => { wrap.remove(); openTrack(openId, true); };
+    const wrap = kindPicker(t, done, (t) => { const p = nameParts(t.name); if (p.kind && p.kind === was) t.name = joinName({ ...p, kind: t.kind }); persist(t); });
     wrap.classList.add("tk-kind-head");
     wrap.querySelector(".tk-kind-btn").hidden = true;
     const list = wrap.querySelector(".tk-kind-list");
     list.hidden = false;
+    list.prepend(colorRow(t, () => { draw(); done(); }));
     panel.body.prepend(wrap);
+    // не ниже окна — прокручивается
+    list.style.maxHeight = `${panel.body.getBoundingClientRect().bottom - list.getBoundingClientRect().top - 8}px`;
     // щелчок мимо списка — закрыть; щелчок по заголовку (палец отпустили после долгого нажатия) — не считается
     const off = (e) => { if (e.target.closest(".panel-title")) return; wrap.remove(); document.removeEventListener("click", off); };
     setTimeout(() => document.addEventListener("click", off));
   };
-  const stop = () => { clearTimeout(timer); at = null; };
-  title.addEventListener("pointerdown", (e) => { if (e.button || !openId) return; at = [e.clientX, e.clientY]; timer = setTimeout(() => { at = null; open(); }, 500); });
-  title.addEventListener("pointermove", (e) => { if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 10) stop(); });
-  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) title.addEventListener(ev, stop);
-  title.addEventListener("contextmenu", (e) => { e.preventDefault(); if (openId) open(); });
+  title.addEventListener("click", (e) => { if (openId && e.target.closest(".tk-head-dot") && !panel.el.querySelector(".tk-kind-head")) open(); });
 }
 
 // выбор вида активности: список со значками (в обычном списке браузера значки не нарисовать)
@@ -850,7 +874,7 @@ async function openTrack(id, keep = false) {
   { let g = 0; spikePts = t.segs.flat().filter(() => bad.has(g++)); }
   draw();
   if (!again) fit(t);
-  panel.setTitle(t.name);
+  panel.setTitle(stampOf(t));
   listButtons(false);
   headKind(t);
   const bar = h("div", "pb-bar");
@@ -873,17 +897,14 @@ async function openTrack(id, keep = false) {
   if (!e) right.append(btn(DELETE, "Удалить трек с этого устройства", () => { if (confirm(`Удалить трек «${t.name}» с этого устройства?`)) removeTrack(id); }));
   bar.append(left, right);
   const all = t.segs.flat();
-  const when = t.date ? `${day(t.date)}, ${clock(all[0][3])}–${clock(all[all.length - 1][3])}` : "";
-  // вид активности; у горных лыж — спуски и подъёмы, подъёмники на графике и карте серые
-  const kind = kindPicker(t, () => openTrack(id, true));
+  const when = all[0][3] ? `${clock(all[0][3])}–${clock(all[all.length - 1][3])}` : "";
+  // у горных лыж — спуски и подъёмы, подъёмники на графике и карте серые
   const ski = t.kind === "ski" ? skiStats(s) : null;
   s.lifts = ski?.lifts || [];
   liftPieces = ski?.lifts.length ? pieces(t, (g) => ski.lifts.some(([a, b]) => g >= a && g <= b)) : null;
-  const nodes = [bar, looks(t)];
-  if (when) nodes.push(h("div", "tr-facts tk-when", when));
-  nodes.push(trackPath(t));
-  // на телефоне вид — только в шапке (Грегори 2026-11-22), на компьютере — и кнопкой здесь
-  nodes.push(...(innerWidth > 600 ? [kind] : []), factTiles(s, ski));
+  // порядок (Грегори 2026-12-21): кнопки, название, цвет, заметка, цифры, отрезки и круги, фото, график и правка
+  const nodes = [bar, looks(t), trackPath(t), factTiles(s, ski, when)];
+  const splitNodes = [], photoNodes = [], chartNodes = [];
 
   // выбранный кусок: его цифры и правка
   const whole = () => sel.a === 0 && sel.b === last;
@@ -924,12 +945,12 @@ async function openTrack(id, keep = false) {
     if (final) markSplit?.();
   };
   const c = chart(s, sel, showSel, showPt);
-  if (c) nodes.push(c, selInfo, tools);
-  if (trackPhotos.length) nodes.push(...photoStrip(t));
-  else if (t.segs.flat().some((p) => p[3])) { const r = phoneAskRow(); if (r) nodes.push(r); }
-  nodes.push(...albumLinks(t));
+  if (c) chartNodes.push(c, selInfo, tools);
+  if (trackPhotos.length) photoNodes.push(...photoStrip(t));
+  else if (t.segs.flat().some((p) => p[3])) { const r = phoneAskRow(); if (r) photoNodes.push(r); }
+  photoNodes.push(...albumLinks(t));
   const access = photoRaw.get(t.id)?.access;
-  if (access) nodes.push(albumAskRow(access));
+  if (access) photoNodes.push(albumAskRow(access));
 
   // ещё правка: выбросы, разрезать в отмеченной точке, склеить, дорисовать
   const more = h("div", "tk-edit");
@@ -981,8 +1002,8 @@ async function openTrack(id, keep = false) {
       openTrack(id, true);
     });
   bDraw.classList.toggle("on", drawing?.id === id);
-  nodes.push(more);
-  if (drawing?.id === id) nodes.push(h("div", "tk-sel-info tk-draw-hint", "Щёлкайте по карте — каждая точка продолжает трек прямой линией. «Назад» убирает последнюю, «Готово» — закончить"));
+  chartNodes.push(more);
+  if (drawing?.id === id) chartNodes.push(h("div", "tk-sel-info tk-draw-hint", "Щёлкайте по карте — каждая точка продолжает трек прямой линией. «Назад» убирает последнюю, «Готово» — закончить"));
 
   // по отрезкам: 1, 2, 5, 10 км, или по кругам (есть круги — кнопка «Круги»); нажатие — отрезок (круг) выбран
   // на графике и на карте
@@ -999,30 +1020,48 @@ async function openTrack(id, keep = false) {
     };
     if (s.dist > 1000) for (const v of [1000, 2000, 5000, 10000]) chip(v, `${v / 1000} км`);
     if (lapRows.length) chip("laps", "Круги");
-    const table = h("table", "tk-splits");
-    table.innerHTML = `<thead><tr>${byLaps ? "<th>круг</th><th>дистанция, км</th><th>время круга</th>" : "<th>км</th><th>время</th>"}<th>средняя, км/ч</th><th>макс., км/ч</th><th>набор, м</th><th>сброс, м</th><th>высота, м</th></tr></thead>`;
-    const body = h("tbody");
-    const rows = (byLaps ? lapRows : splits(s, size)).map((r, i) => {
+    // отрезок (круг) — столбец, цифры — строки (Грегори 2026-12-21: «поменять местами строки и столбцы»); столбцы
+    // прокручиваются вбок внутри таблицы, окно не расползается
+    const list = byLaps ? lapRows : splits(s, size);
+    // отрезок «от–до» в км: 0–1, 1–2… последний неполный — с десятыми
+    const kmv = (v) => { const r = Math.round(v * 10) / 10; return dec(r, Number.isInteger(r) ? 0 : 1); };
+    const lines = [
+      [byLaps ? "круг" : "км", list.map((r, i) => (byLaps ? String(i + 1) : `${kmv(s.profile[r.from][0] / 1000)}–${kmv(s.profile[r.to][0] / 1000)}`))],
+      ...(byLaps ? [["дистанция, км", list.map((r) => dec(r.dist / 1000, 2))]] : []),
+      [byLaps ? "время круга" : "время", list.map((r) => (r.time ? mmss(r.time) : ""))],
+      ["средняя, км/ч", list.map((r) => (r.time ? dec(r.dist / (r.time / 3600000) / 1000, 1) : ""))],
+      ["макс., км/ч", list.map((r) => (r.maxV != null ? dec(r.maxV, 1) : ""))],
+      ["набор, м", list.map((r) => String(Math.round(r.up)))],
+      ["сброс, м", list.map((r) => String(Math.round(r.down)))],
+      ["высота, м", list.map((r) => (r.minE != null ? `${Math.round(r.minE)}–${Math.round(r.maxE)}` : ""))],
+    ];
+    const cols = list.map(() => []);
+    const table = h("table", "tk-splits"), thead = h("thead"), body = h("tbody");
+    lines.forEach(([label, values], k) => {
       const tr = h("tr");
-      // отрезок «от–до» в км: 0–1, 1–2… последний неполный — с десятыми
-      const kmv = (v) => { const r = Math.round(v * 10) / 10; return dec(r, Number.isInteger(r) ? 0 : 1); };
-      const range = `${kmv(s.profile[r.from][0] / 1000)}–${kmv(s.profile[r.to][0] / 1000)}`;
-      for (const v of [...(byLaps ? [i + 1, dec(r.dist / 1000, 2)] : [range]), r.time ? mmss(r.time) : "", r.time ? dec(r.dist / (r.time / 3600000) / 1000, 1) : "", r.maxV != null ? dec(r.maxV, 1) : "",
-        Math.round(r.up), Math.round(r.down), r.minE != null ? `${Math.round(r.minE)}–${Math.round(r.maxE)}` : ""]) tr.append(h("td", "", String(v)));
-      tr.title = byLaps ? "Выбрать этот круг" : "Выбрать этот отрезок";
-      tr.addEventListener("click", () => {
-        Object.assign(sel, { a: r.from, b: r.to });
-        if (sel.a < sel.v0 || sel.b > sel.v1) { sel.v0 = 0; sel.v1 = last; openTrack(id, true); return; }
-        c?.place();
-        showSel(true);
+      tr.append(h("th", "", label));
+      values.forEach((v, j) => {
+        const cell = h(k ? "td" : "th", "", v);
+        cell.title = byLaps ? "Выбрать этот круг" : "Выбрать этот отрезок";
+        cell.addEventListener("click", () => {
+          const r = list[j];
+          Object.assign(sel, { a: r.from, b: r.to });
+          if (sel.a < sel.v0 || sel.b > sel.v1) { sel.v0 = 0; sel.v1 = last; openTrack(id, true); return; }
+          c?.place();
+          showSel(true);
+        });
+        cols[j].push(cell);
+        tr.append(cell);
       });
-      body.append(tr);
-      return [r, tr];
+      (k ? body : thead).append(tr);
     });
-    markSplit = () => rows.forEach(([r, tr]) => tr.classList.toggle("on", r.from === sel.a && r.to === sel.b));
-    table.append(body);
-    nodes.push(head, table);
+    markSplit = () => list.forEach((r, j) => cols[j].forEach((x) => x.classList.toggle("on", r.from === sel.a && r.to === sel.b)));
+    table.append(thead, body);
+    const wrap = h("div", "tk-splits-wrap");
+    wrap.append(table);
+    splitNodes.push(head, wrap);
   }
+  nodes.push(...splitNodes, ...photoNodes, ...chartNodes);
 
   nodes.push(h("p", "pb-hint", `Точек: ${s.points}${t.segs.length > 1 ? `, кусков записи: ${t.segs.length}` : ""}${t.file ? ` · файл «${t.file}»` : ""}`
     + (e ? ` в папке альбома «${e.albumTitle}» — правка записывается в него, исходник — в «${ORIGINALS}»` : "")));
@@ -1266,7 +1305,7 @@ register({
   stats: () => ({ tracks: index.length, albumTracks: albumIndex.length, shown, open: openId ? tracks.get(openId)?.name : null }),
   addText: (name, text) => addFiles([new File([text], name)]),
   exportAll: () => exportAll().then(() => lastExport),
-  headKind: () => { const t = panel.el.querySelector(".panel-title"); t.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); return !!panel.el.querySelector(".tk-kind-head .tk-kind-list:not([hidden])"); },
+  headKind: () => { panel.el.querySelector(".tk-head-dot")?.click(); return !!panel.el.querySelector(".tk-kind-head .tk-kind-list:not([hidden])"); },
   // выбрать кусок a..b (доли трека 0…1), как ручками на графике
   select: (a, b) => {
     const t = tracks.get(openId), n = stats(t).profile.length - 1;
@@ -1281,6 +1320,7 @@ register({
   },
   drawAt: (lng, lat) => drawClick({ lngLat: { lng, lat } }),
   statsOf: (text) => { const s = stats(parseFile("x.gpx", text)); delete s.profile; return s; },
+  nameParts, joinName,
   lapsOf: (text) => laps(stats(parseFile("x.gpx", text))).map((r) => ({ dist: Math.round(r.dist), time: r.time })),
   // запись трека: проверка подставляет свой AtlasTrack и зовёт это
   recInit: () => recInit(window.atlas?.ctx),
