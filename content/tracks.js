@@ -644,7 +644,6 @@ function looks(t) {
     name.value = nameParts(t.name).place;
     persist(t);
   });
-  const colors = colorRow(t, () => { draw(); headKind(t); });
   const note = Object.assign(h("textarea", "tk-note"), { value: t.note || "", rows: 2, placeholder: "Заметка:", title: "Заметка к треку — её находит и поиск" });
   let timer = null;
   note.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { t.note = note.value.trim(); persist(t); }, 500); });
@@ -653,7 +652,7 @@ function looks(t) {
   const fitNote = () => { note.style.height = "auto"; note.style.height = `${note.scrollHeight + 2}px`; };
   note.addEventListener("input", fitNote);
   requestAnimationFrame(fitNote);
-  wrap.append(name, colors, note);
+  wrap.append(name, note);
   return wrap;
 }
 function colorRow(t, picked) {

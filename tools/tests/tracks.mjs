@@ -133,7 +133,7 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
     const look = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const n = document.querySelector(".tk-name"); n.value = "Вокруг озера"; n.dispatchEvent(new Event("change"));
       const t = document.querySelector(".tk-name").value, head = document.querySelector(".panel:not([hidden]) .panel-title span").textContent;
-      document.querySelectorAll(".tk-color")[5].click();
+      document.querySelector(".tk-head-dot").click(); document.querySelectorAll(".tk-color")[5].click();
       const note = document.querySelector(".tk-note"); note.value = "Пикник у маяка"; note.dispatchEvent(new Event("change"));
       await wait(300);
       const color = atlas.map.getSource("tracks").serialize().data.features[0].properties.color;
@@ -143,7 +143,7 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
       i.value = ""; i.dispatchEvent(new Event("input")); await wait(200);
       [...document.querySelectorAll('[data-panel="tracks"] .tr-row')].find((r) => r.textContent.includes("Вокруг озера")).click(); await wait(800);
       const n2 = document.querySelector(".tk-name"); n2.value = "Проверочный трек"; n2.dispatchEvent(new Event("change"));
-      document.querySelectorAll(".tk-color")[0].click();
+      document.querySelector(".tk-head-dot").click(); document.querySelectorAll(".tk-color")[0].click();
       return { t, head, color, found, icon, note: document.querySelector(".tk-note").value, open: ${ts}.stats().open }; })()`);
     check("треки: оформление — в шапке дата дд/мм/гггг чч:мм:сс, название, цвет на карте и в списке, заметку находит поиск", look.t === "Вокруг озера" && /^\d\d\/\d\d\/\d{4} \d\d:\d\d:\d\d$/.test(look.head) && look.color === "#e53935"
       && JSON.stringify(look.found) === '["Вокруг озера"]' && /229, 57, 53/.test(look.icon) && look.note === "Пикник у маяка" && look.open === "Проверочный трек", JSON.stringify(look));
