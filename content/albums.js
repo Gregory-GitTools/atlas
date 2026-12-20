@@ -96,6 +96,7 @@ let dirs = [], needsAccess = false, busy = false, checked = 0;
 let phase = { step: "", done: 0, total: 0 };
 function progress() {
   if (phase.step === "walk") { let d = 0, f = 0; for (const x of found.values()) { d += x.dirs; f += x.files; } return `Обхожу папки… папок ${d}, снимков ${f}`; }
+  if (phase.step === "phone") return `Ищу, где сняты снимки телефона… ${phase.done} из ${phase.total}`;
   if (phase.step === "probe") return `Ищу, где сняты альбомы… ${phase.done} из ${phase.total}`;
   if (phase.step === "finish") return `Читаю даты и места всех снимков… альбомов ${phase.done} из ${phase.total}, снимков ${checked}`;
   return "Читаю альбомы…";
@@ -104,8 +105,10 @@ const canFolders = () => "showDirectoryPicker" in window && !isMobile();
 // папки галереи телефона — альбомы (Грегори 2026-11-24: «показывать»; приложение 1.9 — AtlasPhotos.all/place):
 // снимки — по адресам https://phone.invalid/… (Photos.java), место — из EXIF по одному снимку. Только папка камеры
 // (Грегори 2026-12-20: в «Телефоне» были обложки музыки, Viber, скриншоты — «просто показать папку Camera»;
-// «Download» не трогать): «Телефон» — сразу этот альбом, без списка стран
+// «Download» не трогать). Снимки камеры — по странам, где сняты (Грегори 2026-12-21: «сделай группировку по странам»):
+// альбом на страну, страна — по границам на устройстве (core/borders.js); щелчок по стране — сразу её снимки
 const PHONE = "https://phone.invalid/", PHONE_ROOT = "Телефон", PHONE_DIR = "Camera";
+const phoneAlbums = () => [...albums.values()].filter((a) => rootOf(a) === PHONE_ROOT);
 const phoneApp = () => typeof window.AtlasPhotos?.all === "function";
 const phoneAccess = () => { try { return AtlasPhotos.access(); } catch { return "none"; } };
 
@@ -138,19 +141,23 @@ async function listRepo() {
   for (const [d, files] of by) addAlbum(d, d.split("/").pop(), false, files, [], texts.get(d) || []);
 }
 
-function listPhone() {
+// место каждого снимка — из памяти, первый раз — через приложение (по снимку, с передышкой — окно не виснет)
+async function listPhone(token) {
   if (!phoneApp() || phoneAccess() === "none") return;
   let list;
-  try { list = JSON.parse(AtlasPhotos.all()); } catch { return; }
+  try { list = JSON.parse(AtlasPhotos.all()).filter((x) => x.folder === PHONE_DIR); } catch { return; }
   const by = new Map();
-  for (const x of list.filter((x) => x.folder === PHONE_DIR)) { const k = x.folder; if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
-  for (const [name, xs] of by) {
-    addAlbum(`${PHONE_ROOT}/${name}`, name, false, xs.map((x) => {
-      const [kind, n] = x.id.split(":");
-      return { name: x.name, path: `${PHONE_ROOT}/${name}/${x.name}`, url: `${PHONE}full/${kind}/${n}`, thumbUrl: `${PHONE}thumb/${kind}/${n}`,
-        phone: x.id, at: x.at, key: `exif/phone/${x.id}|${x.at}` };
-    }));
+  phase = { step: "phone", done: 0, total: list.length };
+  for (const x of list) {
+    const [kind, n] = x.id.split(":");
+    const f = { name: x.name, url: `${PHONE}full/${kind}/${n}`, thumbUrl: `${PHONE}thumb/${kind}/${n}`, phone: x.id, at: x.at, key: `exif/phone/${x.id}|${x.at}` };
+    f.rec = await readMeta(f);
+    const c = f.rec.lat ? (await countryAt([f.rec.lon, f.rec.lat])) || null : null, k = c?.name || NO_COUNTRY;
+    if (!by.has(k)) by.set(k, { c, files: [] });
+    by.get(k).files.push({ ...f, path: `${PHONE_ROOT}/${k}/${x.name}` });
+    if (++phase.done % 50 === 0) { refresh(); await new Promise((r) => setTimeout(r)); if (token !== scan) return; }
   }
+  for (const [k, { c, files }] of by) addAlbum(`${PHONE_ROOT}/${k}`, k, false, files).country = c;
 }
 
 // своя папка: альбом — каждая папка, где есть снимки (подпапки — свои альбомы); «[Originals]» —
@@ -351,7 +358,8 @@ async function scanAll() {
   noExif = await Promise.race([exifr(), new Promise((_, no) => setTimeout(no, 20000))]).then(() => false, () => true);
   if (noExif) ctx?.status("Не загрузилась программа чтения снимков — места и даты не прочитаны");
   await listRepo().catch(() => {});
-  listPhone();
+  await listPhone(token);
+  if (token !== scan) return;
   nest("Альбомы");
   phase = { step: "walk", done: 0, total: 0 };
   if (!needsAccess) for (const d of dirs) { await walk(d, d.name, token, d); if (token !== scan) return; found.get(d).done = true; refresh(); }
@@ -861,12 +869,12 @@ function setFold(items, sortable = false, groupable = false) {
   foldBtn.title = open ? "Свернуть все папки" : "Раскрыть все папки";
 }
 
-// стрелка назад — в поездку, где лежит альбом, иначе к списку страны; из камеры телефона — к «Моим альбомам»
+// стрелка назад — в поездку, где лежит альбом, иначе к списку страны; из страны телефона — к странам телефона
 function backBtn(x) {
-  const g = x.parent && groups.get(x.parent), cam = x.id === `${PHONE_ROOT}/${PHONE_DIR}`;
-  return btn(BACK, g ? `К поездке: ${g.title}` : cam ? "К «Моим альбомам»" : `К альбомам: ${byCountry ? countryOf(x) : rootTitle(rootOf(x))}`, () => {
+  const g = x.parent && groups.get(x.parent), cam = rootOf(x) === PHONE_ROOT;
+  return btn(BACK, g ? `К поездке: ${g.title}` : cam ? `Страны: ${PHONE_ROOT}` : `К альбомам: ${byCountry ? countryOf(x) : rootTitle(rootOf(x))}`, () => {
     if (g) openGroupById(g.id);
-    else if (cam) { currentRoot = null; currentCountry = null; renderList(null); }
+    else if (cam) { currentRoot = PHONE_ROOT; currentCountry = null; renderList(null); }
     else { currentCountry = byCountry ? countryOf(x) : null; renderList(null); }
     panel.body.scrollTop = 0;
   });
@@ -1412,7 +1420,7 @@ function countryItems() {
   const list = r ? countries().map(([name, n]) => ({ id: name, title: `${name} (${n})`, thumb: flagUrl(isoOf(name)) || "",
     icon: isoOf(name) ? "" : ICON, selected: currentCountry === name && isOpen("albums") }))
     : [SITE_ROOT, PHONE_ROOT].filter((s) => sources().includes(s)).map((s) => ({ id: `#root:${s}`, icon: s === PHONE_ROOT ? svg(CAMERA_D) : ICON,
-      title: s === PHONE_ROOT ? `${rootTitle(s)} — снимков ${albums.get(`${PHONE_ROOT}/${PHONE_DIR}`)?.photos.length || 0}` : `${rootTitle(s)} — альбомов ${count(s)}`,
+      title: s === PHONE_ROOT ? `${rootTitle(s)} — снимков ${phoneAlbums().reduce((n, a) => n + a.photos.length, 0)}` : `${rootTitle(s)} — альбомов ${count(s)}`,
       hint: s === PHONE_ROOT ? "Снимки камеры телефона" : "Альбомы, выложенные на сайте" }));
   // в приложении без доступа к галерее — строка «Показать снимки телефона» (Android спросит разрешение)
   const phone = phoneApp() && phoneAccess() === "none" ? [{ id: "#phone", icon: OPEN_ICON, title: "Показать снимки телефона", hint: "Снимки камеры; никуда не отправляются" }] : [];
@@ -1436,11 +1444,12 @@ function addFolder() {
 // окно выбора папки — прямо по нажатию (иначе браузер его не откроет); после выбора — снова список стран
 function chooseItem(country) {
   if (country?.startsWith("#dir:")) { const d = dirs[+country.slice(5)]; if (d) openRoot(d.name); return; }
-  if (country === `#root:${PHONE_ROOT}` && albums.has(`${PHONE_ROOT}/${PHONE_DIR}`)) { currentRoot = PHONE_ROOT; openCountry(null); openAlbumById(`${PHONE_ROOT}/${PHONE_DIR}`); return; }
   if (country?.startsWith("#root:")) { openRoot(country.slice(6)); return; }
   if (country === "#retry") { if (loading) rescan(); else load(ctx); return; }
   if (country === "#phone") { try { AtlasPhotos.ask(); } catch { /* старое приложение */ } return; }
   if (country === "#folder") { addFolder(); return; }
+  const cam = currentRoot === PHONE_ROOT && phoneAlbums().filter((a) => countryOf(a) === country);
+  if (cam?.length === 1) { currentCountry = country; openCountry(country); openAlbumById(cam[0].id); return; }
   if (country) openCountry(country);
 }
 
