@@ -22,6 +22,16 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
     const lp = await run(`${ts}.lapsOf(${JSON.stringify(lap)})`);
     check("треки: круги — трек вернулся к началу, круг; три круга по 400 м, по 2 минуты, полкруга в конце — не круг",
       lp.length === 3 && lp.every((r) => Math.abs(r.dist - 402) < 10 && r.time === 120000), JSON.stringify(lp));
+    // бег от дома до парка, там три круга и домой (Грегори 2026-12-21, «Лаагна»): дом — не начало круга; дорога туда и обратно — не круги
+    const park = `<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk><trkseg>${(() => {
+      const k = 64 / 111320, kl = k / Math.cos((59.47 * Math.PI) / 180), pts = [];
+      for (let i = 0; i < 30; i++) pts.push([59.47, 24.83 + (i * 10 / 64) * kl]); // 300 м до парка
+      for (let i = 0; i <= 120; i++) { const a = (i / 40) * 2 * Math.PI; pts.push([59.47 + k * (1 - Math.cos(a)), 24.83 + (300 / 64) * kl + kl * Math.sin(a)]); }
+      for (let i = 29; i >= 0; i--) pts.push([59.47, 24.83 + (i * 10 / 64) * kl]); // домой
+      return pts.map(([lat, lon], i) => `<trkpt lat="${lat.toFixed(7)}" lon="${lon.toFixed(7)}"><ele>10</ele><time>${new Date(Date.UTC(2026, 11, 19, 9, 0, i * 3)).toISOString()}</time></trkpt>`).join("");
+    })()}</trkseg></trk></gpx>`;
+    const lp2 = await run(`${ts}.lapsOf(${JSON.stringify(park)})`);
+    check("треки: круги — не от начала трека: дом → три круга в парке → домой, кругов три", lp2.length === 3 && lp2.every((r) => Math.abs(r.dist - 402) < 15 && Math.abs(r.time - 120000) <= 3000), JSON.stringify(lp2));
     await run(openLayers("content/tracks"));
     await sleep(500);
     // горные лыжи (выдуманная гора): три раза подъёмник 200 м вверх медленно и спуск 200 м вниз быстро;

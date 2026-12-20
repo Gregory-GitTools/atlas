@@ -65,23 +65,35 @@ export function splits(s, size) {
   }
   return rows;
 }
-// круги (Грегори 2026-11-22: «трек закольцевался — круг»): ушёл от начала трека дальше LAP_AWAY и вернулся
+// круги (Грегори 2026-11-22: «трек закольцевался — круг»): ушёл от начала круга дальше LAP_AWAY и вернулся
 // ближе LAP_NEAR — круг кончается в самой близкой к началу точке этого возвращения. Остаток после последнего
-// круга — не круг, в таблицу не идёт
+// круга — не круг, в таблицу не идёт. Начало круга — начало трека; а если бег от дома до парка, там круги и домой
+// (Грегори 2026-12-21: «Лаагна — не распознал круги»), — та точка по дороге, куда трек возвращался чаще всего
+// (не меньше двух кругов); дорога до неё и после последнего круга — не круги
 const LAP_NEAR = 30, LAP_AWAY = 80; // м; стадион 400 м — от старта до дальнего края около 120 м
-export function laps(s) {
-  const prof = s.profile, ends = [];
-  if (prof.length < 10) return [];
-  const start = prof[0][3];
+function lapEnds(prof, from) {
+  const start = prof[from][3], ends = [];
   let away = false, best = -1, bestD = Infinity;
-  for (let i = 1; i < prof.length; i++) {
+  for (let i = from + 1; i < prof.length; i++) {
     const d = meters(start, prof[i][3]);
     if (!away) { away = d > LAP_AWAY; continue; }
     if (d < LAP_NEAR) { if (d < bestD) { best = i; bestD = d; } continue; }
     if (best >= 0) { ends.push(best); best = -1; bestD = Infinity; away = d > LAP_AWAY; }
   }
   if (best >= 0) ends.push(best);
-  return ends.map((to, k) => partRow(prof, k ? ends[k - 1] : 0, to));
+  return ends;
+}
+export function laps(s) {
+  const prof = s.profile;
+  if (prof.length < 10) return [];
+  let from = 0, ends = lapEnds(prof, 0);
+  // начало круга — каждая точка трека (на длинном треке — не больше 400 проб)
+  const step = Math.max(1, Math.floor(prof.length / 400));
+  for (let i = step; i < prof.length; i += step) {
+    const e = lapEnds(prof, i);
+    if (e.length >= 2 && e.length > ends.length) { from = i; ends = e; }
+  }
+  return ends.map((to, k) => partRow(prof, k ? ends[k - 1] : from, to));
 }
 export const mmss = (ms) => {
   const sec = Math.round(ms / 1000), hh = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, x = String(sec % 60).padStart(2, "0");
