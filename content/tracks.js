@@ -751,12 +751,17 @@ const askPhotos = (t) => {
   return photoAsk.get(t.id);
 };
 
-const PHONE = "https://phone.invalid/";
+const PHONE = "https://phone.invalid/", PHONE_DIR = "Camera";
 const phoneAccess = () => { try { return window.AtlasPhotos?.access() || ""; } catch { return ""; } };
+// только снимки камеры (Грегори 2026-12-21: «фото в трекере только с папки Camera» — без скриншотов, Viber и
+// скачанного); папку знает AtlasPhotos.all (приложение 1.9), в старом приложении — все снимки
+const cameraIds = () => { try { return new Set(JSON.parse(AtlasPhotos.all()).filter((x) => x.folder === PHONE_DIR).map((x) => x.id)); } catch { return null; } };
 function phonePhotos(from, to) {
   if (!["all", "some"].includes(phoneAccess())) return [];
   let list = [];
   try { list = JSON.parse(AtlasPhotos.list(from - 120000, to + 120000)); } catch { return []; }
+  const cam = list.length ? cameraIds() : null;
+  if (cam) list = list.filter((x) => cam.has(x.id));
   const item = (x) => {
     const p = x.id.split(":");
     return { id: `phone:${x.id}`, thumb: `${PHONE}thumb/${p[0]}/${p[1]}`, full: `${PHONE}full/${p[0]}/${p[1]}`, title: "Галерея телефона",

@@ -69,7 +69,9 @@ export function splits(s, size) {
 // ближе LAP_NEAR — круг кончается в самой близкой к началу точке этого возвращения. Остаток после последнего
 // круга — не круг, в таблицу не идёт. Начало круга — начало трека; а если бег от дома до парка, там круги и домой
 // (Грегори 2026-12-21: «Лаагна — не распознал круги»), — та точка по дороге, куда трек возвращался чаще всего
-// (не меньше двух кругов); дорога до неё и после последнего круга — не круги
+// (не меньше двух кругов); дорога до неё и после последнего круга — не круги. Ушёл с петли не там, где вошёл
+// (Грегори: «было 3 круга с точкой пересечения в разном месте»), — после последнего круга ещё круг: от него
+// по петле до точки, ближайшей к началу круга. Главное — ближайшая точка, не длина: круги бывают разные
 const LAP_NEAR = 30, LAP_AWAY = 80; // м; стадион 400 м — от старта до дальнего края около 120 м
 function lapEnds(prof, from) {
   const start = prof[from][3], ends = [];
@@ -93,7 +95,19 @@ export function laps(s) {
     const e = lapEnds(prof, i);
     if (e.length >= 2 && e.length > ends.length) { from = i; ends = e; }
   }
-  return ends.map((to, k) => partRow(prof, k ? ends[k - 1] : from, to));
+  const rows = ends.map((to, k) => partRow(prof, k ? ends[k - 1] : from, to));
+  // после последнего круга: пока трек на петле (рядом с первым кругом) — после самой дальней от начала круга точки
+  // ближайшая к нему
+  if (from > 0 && ends.length) {
+    const loop = prof.slice(from, ends[0] + 1), start = prof[from][3], last = ends[ends.length - 1], d = [];
+    for (let j = last + 1; j < prof.length && loop.some((q) => meters(q[3], prof[j][3]) < LAP_NEAR); j++) d.push(meters(start, prof[j][3]));
+    const far = d.indexOf(Math.max(...d));
+    if (far >= 0 && d[far] > LAP_AWAY) {
+      const near = d.slice(far).reduce((k, x, i) => (x < d[far + k] ? i : k), 0) + far;
+      if (near > far) rows.push(partRow(prof, last, last + 1 + near));
+    }
+  }
+  return rows;
 }
 export const mmss = (ms) => {
   const sec = Math.round(ms / 1000), hh = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, x = String(sec % 60).padStart(2, "0");

@@ -32,6 +32,16 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
     })()}</trkseg></trk></gpx>`;
     const lp2 = await run(`${ts}.lapsOf(${JSON.stringify(park)})`);
     check("треки: круги — не от начала трека: дом → три круга в парке → домой, кругов три", lp2.length === 3 && lp2.every((r) => Math.abs(r.dist - 402) < 15 && Math.abs(r.time - 120000) <= 3000), JSON.stringify(lp2));
+    // вошёл в петлю в одном месте, ушёл домой в другом (Грегори: «3 круга с точкой пересечения в разном месте»): кусок
+    // по петле после второго круга — третий круг, до точки, ближайшей к началу круга; длина любая
+    const offLoop = (n) => { const k = 64 / 111320, kl = k / Math.cos((59.47 * Math.PI) / 180), pts = [];
+      for (let i = 0; i < 30; i++) pts.push([59.47, 24.83 + (i * 10 / 64) * kl]);
+      for (let i = 0; i <= n; i++) { const a = (i / 40) * 2 * Math.PI; pts.push([59.47 + k * (1 - Math.cos(a)), 24.83 + (300 / 64) * kl + kl * Math.sin(a)]); }
+      const [la, lo] = pts[pts.length - 1];
+      for (let i = 1; i <= 30; i++) pts.push([la + 0.004 * i / 30, lo]); // домой другой дорогой, прочь от начала круга
+      return `<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk><trkseg>${pts.map(([lat, lon], i) => `<trkpt lat="${lat.toFixed(7)}" lon="${lon.toFixed(7)}"><ele>10</ele><time>${new Date(Date.UTC(2026, 11, 19, 9, 0, i * 3)).toISOString()}</time></trkpt>`).join("")}</trkseg></trk></gpx>`; };
+    const lp3 = await run(`${ts}.lapsOf(${JSON.stringify(offLoop(113))})`);
+    check("треки: круги — ушёл с петли не там, где вошёл: остаток по петле — третий круг, короче", lp3.length === 3 && lp3[2].dist > 100 && lp3[2].dist < 380, JSON.stringify(lp3));
     await run(openLayers("content/tracks"));
     await sleep(500);
     // горные лыжи (выдуманная гора): три раза подъёмник 200 м вверх медленно и спуск 200 м вниз быстро;
@@ -305,14 +315,14 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
       && rs.facts > 2 && rs.racts === "Назад,Выйти не сохраняя,Сохранить"
       && /кусков записи: 2/.test(rc3.hint), JSON.stringify({ rs, rc1, rc2, rc3 }));
     // приложение: снимки галереи телефона на треке (AtlasPhotos). Нет разрешения — кнопка «Фото из галереи
-    // телефона»; дали — в ленте снимок и ролик, снятые за время записи (третий — позже, не на треке); второй
+    // телефона»; дали — в ленте снимок и ролик камеры, снятые за время записи (третий — позже, не на треке; скриншот — не из Camera); второй
     // щелчок — галерея с адресами https://phone.invalid/…
     await run(`(() => { const T = window.__recT, opened = [];
       window.__phone = [{ id: "img:7", name: "PXL_1.jpg", video: false, at: T - 30000 }, { id: "vid:8", name: "PXL_2.mp4", video: true, at: T - 25000 },
-        { id: "img:9", name: "PXL_3.jpg", video: false, at: T + 3600000 }];
+        { id: "img:9", name: "PXL_3.jpg", video: false, at: T + 3600000 }, { id: "img:10", name: "Screenshot_1.jpg", video: false, at: T - 20000, folder: "Screenshots" }];
       window.__opened = opened; window.__open = window.open; window.open = (u) => { opened.push(u); return null; };
       window.AtlasPhotos = { a: "none", access() { return this.a; }, ask() { this.a = "all"; setTimeout(() => atlasPhotosChanged()); },
-        list: (from, to) => JSON.stringify(__phone.filter((x) => x.at >= from && x.at <= to)) };
+        list: (from, to) => JSON.stringify(__phone.filter((x) => x.at >= from && x.at <= to)), all: () => JSON.stringify(__phone.map((x) => ({ folder: "Camera", ...x }))) };
       atlasPhotosChanged(); return true; })()`);
     await sleep(600);
     const ph1 = await run(`({ btn: [...document.querySelectorAll('[data-panel="tracks"] .tk-edit .text-btn')].map((b) => b.textContent).find((t) => /галере/.test(t)),
@@ -325,7 +335,7 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
         src: cells[0]?.querySelector("img").getAttribute("src"), btn: [...document.querySelectorAll('[data-panel="tracks"] .tk-edit .text-btn')].some((b) => /галере/.test(b.textContent)),
         opened: __opened.length, full: g.photos.map((x) => x.full), video: g.photos.map((x) => !!x.video), start: g.start }; })()`);
     await run(`window.open = window.__open; delete window.AtlasPhotos; atlasPhotosChanged(); true`);
-    check("приложение: фото из галереи телефона на треке — сперва кнопка разрешения, потом снимок и ролик за время записи, галерея",
+    check("приложение: фото из галереи телефона на треке — сперва кнопка разрешения, потом снимок и ролик камеры за время записи (скриншот — нет), галерея",
       ph1.btn === "Фото из галереи телефона" && ph1.cells === 0 && ph2.cells === 2 && ph2.head === "Фото на треке · 2" && ph2.src === "https://phone.invalid/thumb/img/7"
       && !ph2.btn && ph2.opened === 1 && ph2.full.join() === "https://phone.invalid/full/img/7,https://phone.invalid/full/vid/8" && ph2.video.join() === "false,true" && ph2.start === 0,
       JSON.stringify({ ph1, ph2 }));
