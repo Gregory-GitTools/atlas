@@ -734,22 +734,26 @@ export default async function ({ OUT, PHONE, acts, back, c2, c3, check, closeLay
         && !rowsAfter.some((t) => t.startsWith("Диск D")) && rowsAfter.length === rowsBefore.length - 1,
         JSON.stringify({ rowsBefore, xTitle, rowsAfter }));
       // папки галереи телефона — альбомы «Моих альбомов» (Грегори 2026-11-24: «показывать», приложение 1.9):
-      // без доступа — строка «Показать снимки телефона», с доступом — по альбому на папку, место — из EXIF через приложение
+      // без доступа — строка «Показать снимки телефона», с доступом — только папка камеры (Грегори 2026-12-20), место — из EXIF
+      // через приложение; «Телефон» открывает её сразу
       const alm = `atlas.modules().find((m) => m.id === "content/albums")`;
       await run(`(() => { window.AtlasPhotos = { a: "none", access() { return this.a; }, ask() { this.a = "all"; setTimeout(() => dispatchEvent(new Event("atlas-photos-changed"))); }, list: () => "[]",
         all: () => JSON.stringify([{ id: "img:21", name: "a.jpg", video: false, at: Date.UTC(2026, 5, 1), folder: "Camera" }, { id: "img:22", name: "b.jpg", video: false, at: Date.UTC(2026, 5, 2), folder: "Camera" },
-          { id: "vid:23", name: "c.mp4", video: true, at: Date.UTC(2026, 5, 3), folder: "WhatsApp Video" }]),
+          { id: "vid:23", name: "c.mp4", video: true, at: Date.UTC(2026, 5, 3), folder: "WhatsApp Video" }, { id: "img:24", name: "d.jpg", video: false, at: Date.UTC(2026, 5, 4), folder: "Download" }]),
         place: (id) => (id === "img:21" ? "59.437,24.7536" : "") }; return true; })()`);
       for (let i = 0; i < 40 && (await run(`${alm}.stats().busy`)); i++) await sleep(300);
       const pa1 = await run(`${alm}.column.items().filter((i) => i.id === "#phone").map((i) => i.title)`);
       await run(`AtlasPhotos.ask(); true`); // то же, что строка «Показать снимки телефона»
-      for (let i = 0; i < 40 && !(await run(`${alm}.stats().phone.length === 2 && !${alm}.stats().busy`)); i++) await sleep(300);
-      const pa2 = await run(`({ phone: ${alm}.stats().phone, row: ${alm}.column.items().some((i) => i.id === "#phone") })`);
+      for (let i = 0; i < 40 && !(await run(`${alm}.stats().phone.length === 1 && !${alm}.stats().busy`)); i++) await sleep(300);
+      const pa2 = await run(`(() => { const c = ${alm}.column, root = c.items().find((i) => i.id === "#root:Телефон")?.title;
+        c.choose("#root:Телефон", atlas.ctx); const open = ${alm}.stats().open;
+        document.querySelector('.panel:not([hidden]) .pb-btn[title="К «Моим альбомам»"]')?.click();
+        return { phone: ${alm}.stats().phone, row: c.items().some((i) => i.id === "#phone"), root, open, back: c.items().some((i) => i.id === "#root:Телефон") }; })()`);
       await run(`delete window.AtlasPhotos; dispatchEvent(new Event("atlas-photos-changed")); true`);
       for (let i = 0; i < 40 && (await run(`${alm}.stats().phone.length || ${alm}.stats().busy`)); i++) await sleep(300);
       await run(`${alm}.column.close(); true`);
-      check("приложение: папки галереи телефона — альбомы; без доступа — строка «Показать снимки телефона»",
-        pa1.join() === "Показать снимки телефона" && pa2.phone.join() === "Camera:2:место,WhatsApp Video:1" && !pa2.row, JSON.stringify({ pa1, pa2 }));
+      check("приложение: «Телефон» — только папка камеры, открывается сразу; без доступа — строка «Показать снимки телефона»",
+        pa1.join() === "Показать снимки телефона" && pa2.phone.join() === "Camera:2:место" && !pa2.row && pa2.root === "Телефон — снимков 2" && pa2.open === "Camera" && pa2.back, JSON.stringify({ pa1, pa2 }));
       await run(closeLayers);
       await run(gear);
       await sleep(600);
