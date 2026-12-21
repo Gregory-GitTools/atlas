@@ -26,7 +26,7 @@ import { countryAt } from "../core/borders.js";
 import { flagUrl } from "../core/flags.js";
 import { saveFile } from "../core/save-file.js";
 import { COLOR, COLORS, clock, day, dec, hm, kindFromFile, km, meters, parseFile, stats } from "./track-file.js";
-import { skiStats, splits, laps, kmh, mmss, chart } from "./track-chart.js";
+import { skiStats, splits, laps, mmss, chart, fmt, num, unit, nextUnit, resetUnits } from "./track-chart.js";
 import { recSetup, recInit, recPoll, recRows, recDebug } from "./track-rec.js";
 
 const svg = (d, size = 24) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path d="${d}"/></svg>`;
@@ -602,37 +602,20 @@ function stampOf(t) {
   return `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
 }
 
-// единицы цифр трека: нажатие на строку — следующие по кругу, у всех цифр того же рода (Грегори 2026-12-21);
-// первые — обычные (скорость — км/ч)
-const UNITS = {
-  dist: [km, (m) => `${Math.round(m)} м`, (m) => `${dec(m / 1609.344, 2)} мили`],
-  speed: [(v) => `${dec(v, 1)} км/ч`, (v) => (v > 0 ? `${mmss(3600000 / v)} мин/км` : "—"), (v) => `${dec(v / 3.6, 1)} м/с`],
-  dur: [hm, mmss, (ms) => `${dec(ms / 3600000, 2)} ч`],
-  ele: [(e) => `${Math.round(e)} м`, (e) => `${Math.round(e / 0.3048)} фут`],
-};
-const unitOf = (kind) => (settings.get("tracks.units", {})[kind] || 0) % UNITS[kind].length;
-
 // цифры трека — плитки; у горных лыж — спуски и подъёмы, скорость только на спусках
 // (таблицей в два столбика: название и значение, Грегори 2026-12-21)
 function factTiles(s, ski, when = "") {
-  const facts = h("div", "tk-facts"), rows = [];
-  // value — строка или [род, число] (тогда единицы меняются нажатием)
+  const facts = h("div", "tk-facts");
+  // value — строка или [род, число] (тогда единицы меняются нажатием — во всём отчёте)
   const fact = (label, ...value) => {
     if (!value[0]) return;
     const f = h("div", "tk-fact"), b = h("b");
     f.append(b, h("span", "", label));
     const kinds = value.filter(Array.isArray).map(([k]) => k);
-    const paint = () => { b.textContent = value.map((v) => (Array.isArray(v) ? UNITS[v[0]][unitOf(v[0])](v[1]) : v)).join(" · "); };
-    rows.push(paint);
-    paint();
+    b.textContent = value.map((v) => (Array.isArray(v) ? fmt(...v) : v)).join(" · ");
     if (kinds.length) {
       f.classList.add("tk-fact-units");
-      f.addEventListener("click", () => {
-        const u = { ...settings.get("tracks.units", {}) };
-        for (const k of new Set(kinds)) u[k] = (unitOf(k) + 1) % UNITS[k].length;
-        settings.set("tracks.units", u);
-        for (const r of rows) r();
-      });
+      f.addEventListener("click", () => switchUnits(kinds));
     }
     facts.append(f);
   };
@@ -879,10 +862,14 @@ function placeByPlace(t, raw) {
   return list.sort((a, b) => a.i - b.i || a.t - b.t);
 }
 
+// другие единицы — отчёт открытого трека заново, с ними
+const switchUnits = (kinds) => { nextUnit(kinds); if (openId) openTrack(openId, true); };
+
 async function openTrack(id, keep = false) {
   const t = await getTrack(id);
   if (!t) return;
   const again = keep && openId === id;
+  if (!again) resetUnits();
   if (drawing && drawing.id !== id) stopDrawing();
   openId = id;
   hoverPt = null;
@@ -965,8 +952,8 @@ async function openTrack(id, keep = false) {
     if (w) selInfo.textContent = "Потяните оранжевые края графика, чтобы выбрать кусок трека — его можно обрезать или вырезать";
     else {
       const p = s.profile, x = stats({ segs: pieces(t, (g) => g >= sel.a && g <= sel.b) });
-      selInfo.textContent = `Выбрано ${km(p[sel.a][0])} – ${km(p[sel.b][0])}: ` + [km(x.dist), x.moving && hm(x.moving),
-        x.moving && `${dec(x.dist / (x.moving / 3600000) / 1000, 1)} км/ч`, p[sel.a][3][3] && `${clock(p[sel.a][3][3])}–${clock(p[sel.b][3][3])}`].filter(Boolean).join(" · ");
+      selInfo.textContent = `Выбрано ${fmt("dist", p[sel.a][0])} – ${fmt("dist", p[sel.b][0])}: ` + [fmt("dist", x.dist), x.moving && fmt("dur", x.moving),
+        x.moving && fmt("speed", x.dist / (x.moving / 3600000) / 1000), p[sel.a][3][3] && `${clock(p[sel.a][3][3])}–${clock(p[sel.b][3][3])}`].filter(Boolean).join(" · ");
     }
     selPiece = w ? null : pieces(t, (g) => g >= sel.a && g <= sel.b);
     updateSplit?.();
@@ -1054,21 +1041,24 @@ async function openTrack(id, keep = false) {
     const list = byLaps ? lapRows : splits(s, size);
     // отрезок «от–до» в км: 0–1, 1–2… последний неполный — с десятыми
     const kmv = (v) => { const r = Math.round(v * 10) / 10; return dec(r, Number.isInteger(r) ? 0 : 1); };
+    // строка — [подпись, значения, род единиц]: нажатие на подпись — другие единицы, как и у цифр трека
+    const named = (label, kind) => (unit(kind) ? `${label}, ${unit(kind)}` : label);
     const lines = [
       [byLaps ? "круг" : "км", list.map((r, i) => (byLaps ? String(i + 1) : `${kmv(s.profile[r.from][0] / 1000)}–${kmv(s.profile[r.to][0] / 1000)}`))],
-      ...(byLaps ? [["дистанция, км", list.map((r) => dec(r.dist / 1000, 2))]] : []),
-      [byLaps ? "время круга" : "время", list.map((r) => (r.time ? mmss(r.time) : ""))],
-      ["средняя, км/ч", list.map((r) => (r.time ? dec(r.dist / (r.time / 3600000) / 1000, 1) : ""))],
-      ["макс., км/ч", list.map((r) => (r.maxV != null ? dec(r.maxV, 1) : ""))],
-      ["набор, м", list.map((r) => String(Math.round(r.up)))],
-      ["сброс, м", list.map((r) => String(Math.round(r.down)))],
-      ["высота, м", list.map((r) => (r.minE != null ? `${Math.round(r.minE)}–${Math.round(r.maxE)}` : ""))],
+      ...(byLaps ? [[named("дистанция", "dist"), list.map((r) => num("dist", r.dist)), "dist"]] : []),
+      [named(byLaps ? "время круга" : "время", "dur"), list.map((r) => (r.time ? num("dur", r.time) : "")), "dur"],
+      [named("средняя", "speed"), list.map((r) => (r.time ? num("speed", r.dist / (r.time / 3600000) / 1000) : "")), "speed"],
+      [named("макс.", "speed"), list.map((r) => (r.maxV != null ? num("speed", r.maxV) : "")), "speed"],
+      [named("набор", "ele"), list.map((r) => num("ele", r.up)), "ele"],
+      [named("сброс", "ele"), list.map((r) => num("ele", r.down)), "ele"],
+      [named("высота", "ele"), list.map((r) => (r.minE != null ? `${num("ele", r.minE)}–${num("ele", r.maxE)}` : "")), "ele"],
     ];
     const cols = list.map(() => []);
     const table = h("table", "tk-splits"), thead = h("thead"), body = h("tbody");
-    lines.forEach(([label, values], k) => {
-      const tr = h("tr");
-      tr.append(h("th", "", label));
+    lines.forEach(([label, values, kind], k) => {
+      const tr = h("tr"), name = h("th", "", label);
+      if (kind) { name.classList.add("tk-units"); name.addEventListener("click", () => switchUnits([kind])); }
+      tr.append(name);
       values.forEach((v, j) => {
         const cell = h(k ? "td" : "th", "", v);
         cell.title = byLaps ? "Выбрать этот круг" : "Выбрать этот отрезок";
@@ -1348,6 +1338,7 @@ register({
     return openTrack(openId, true);
   },
   drawAt: (lng, lat) => drawClick({ lngLat: { lng, lat } }),
+  reopen: () => openTrack(openId),
   statsOf: (text) => { const s = stats(parseFile("x.gpx", text)); delete s.profile; return s; },
   nameParts, joinName,
   lapsOf: (text) => laps(stats(parseFile("x.gpx", text))).map((r) => ({ dist: Math.round(r.dist), time: r.time })),

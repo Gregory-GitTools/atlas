@@ -1,6 +1,6 @@
 // Цифры и график трека «Моих треков» (content/tracks.js): горные лыжи — спуски и подъёмы, отрезки по 1–10 км,
 // круги, график высоты и скорости с выбором куска
-import { MOVING, PAUSE, climb, clock, dec, km, meters } from "./track-file.js";
+import { MOVING, PAUSE, climb, clock, dec, hm, km, meters } from "./track-file.js";
 
 const h = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || "", textContent: text || "" });
 
@@ -114,6 +114,23 @@ export const mmss = (ms) => {
   return hh ? `${hh}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`;
 };
 
+// единицы во всём отчёте трека: нажатие на цифру — следующие по кругу, у всех цифр того же рода — в цифрах, таблице
+// отрезков, на графике (Грегори 2026-12-21); первые — обычные (скорость — км/ч), с них начинается каждый открытый трек.
+// u — единица (подпись столбца таблицы), f — число без неё, full — цифра целиком, если пишется иначе
+const UNITS = {
+  dist: [{ u: "км", f: (m) => dec(m / 1000, 2), full: km }, { u: "м", f: (m) => String(Math.round(m)) }, { u: "мили", f: (m) => dec(m / 1609.344, 2) }],
+  speed: [{ u: "км/ч", f: (v) => dec(v, 1) }, { u: "мин/км", f: (v) => (v > 0.5 ? mmss(3600000 / v) : "—") }, { u: "м/с", f: (v) => dec(v / 3.6, 1) }],
+  dur: [{ u: "", f: mmss, full: hm }, { u: "", f: mmss }, { u: "ч", f: (ms) => dec(ms / 3600000, 2) }],
+  ele: [{ u: "м", f: (e) => String(Math.round(e)) }, { u: "фут", f: (e) => String(Math.round(e / 0.3048)) }],
+};
+let units = {};
+const unitOf = (kind) => UNITS[kind][(units[kind] || 0) % UNITS[kind].length];
+export const unit = (kind) => unitOf(kind).u;
+export const num = (kind, v) => unitOf(kind).f(v);
+export const fmt = (kind, v) => { const x = unitOf(kind); return x.full ? x.full(v) : x.u ? `${x.f(v)} ${x.u}` : x.f(v); };
+export const nextUnit = (kinds) => { for (const k of new Set(kinds)) units[k] = ((units[k] || 0) + 1) % UNITS[k].length; };
+export const resetUnits = () => { units = {}; };
+
 // график: высота (заливка) и скорость (линия) по расстоянию; водишь — точка бежит по треку (point(точка) — показать
 // её на карте, null — убрать).
 // Два края (ручки) выбирают кусок трека: его цифры под графиком, на карте он ярче; «Крупнее» — график
@@ -203,10 +220,10 @@ export function chart(s, st, changed, point) {
     const extreme = (val, better) => view.reduce((b, p) => (val(p) != null && (b == null || better(val(p), val(b))) ? p : b), null);
     const marks = [];
     if (hasEle && eles.length) {
-      marks.push([extreme((p) => p[1], (a, b) => a > b), (p) => yE(p[1]), (p) => `▲ ${Math.round(p[1])} м`, "tk-mark-ele tk-mark-up"]);
-      marks.push([extreme((p) => p[1], (a, b) => a < b), (p) => yE(p[1]), (p) => `▼ ${Math.round(p[1])} м`, "tk-mark-ele tk-mark-down"]);
+      marks.push([extreme((p) => p[1], (a, b) => a > b), (p) => yE(p[1]), (p) => `▲ ${fmt("ele", p[1])}`, "tk-mark-ele tk-mark-up"]);
+      marks.push([extreme((p) => p[1], (a, b) => a < b), (p) => yE(p[1]), (p) => `▼ ${fmt("ele", p[1])}`, "tk-mark-ele tk-mark-down"]);
     }
-    if (hasSpeed && speeds.length) marks.push([extreme((p) => p[2], (a, b) => a > b), (p) => yS(p[2]), (p) => `${dec(p[2], 1)} км/ч`, "tk-mark-speed tk-mark-up"]);
+    if (hasSpeed && speeds.length) marks.push([extreme((p) => p[2], (a, b) => a > b), (p) => yS(p[2]), (p) => fmt("speed", p[2]), "tk-mark-speed tk-mark-up"]);
     for (const [p, y, text, cls] of marks) {
       if (!p) continue;
       const m = h("div", `tk-mark ${cls}`, text(p));
@@ -219,14 +236,14 @@ export function chart(s, st, changed, point) {
       else if (cls.includes("tk-mark-up") && top < 18) m.classList.replace("tk-mark-up", "tk-mark-down");
       // у краёв графика подпись не вылезает наружу
       if (left < 12) m.classList.add("tk-mark-l"); else if (left > 88) m.classList.add("tk-mark-r");
-      m.title = [km(p[0]), clock(p[3][3])].filter(Boolean).join(" · ");
+      m.title = [fmt("dist", p[0]), clock(p[3][3])].filter(Boolean).join(" · ");
       plot.append(m);
     }
     plot.append(ha, hb);
     const legend = h("div", "tk-legend");
-    if (hasEle) legend.append(h("span", "tk-leg-ele", `высота ${Math.round(seenMinE)}–${Math.round(seenMaxE)} м`));
-    if (hasSpeed) legend.append(h("span", "tk-leg-speed", `скорость до ${dec(seenMaxV, 1)} км/ч`));
-    if (v0 > 0 || v1 < prof.length - 1) legend.append(h("span", "tk-leg-zoom", `крупно: ${km(D0)} – ${km(D1)}`));
+    if (hasEle) legend.append(h("span", "tk-leg-ele", `высота ${num("ele", seenMinE)}–${fmt("ele", seenMaxE)}`));
+    if (hasSpeed) legend.append(h("span", "tk-leg-speed", `скорость до ${fmt("speed", seenMaxV)}`));
+    if (v0 > 0 || v1 < prof.length - 1) legend.append(h("span", "tk-leg-zoom", `крупно: ${fmt("dist", D0)} – ${fmt("dist", D1)}`));
     const read = h("div", "tk-read", "Наведите на график — точка покажется на треке");
     box.replaceChildren(plot, scroll, legend, read);
     const svgEl = plot.querySelector("svg"), cursor = svgEl.querySelector(".tk-cursor");
@@ -252,7 +269,7 @@ export function chart(s, st, changed, point) {
     const hover = (i) => {
       const p = prof[i];
       cursor.setAttribute("x1", x(p[0])); cursor.setAttribute("x2", x(p[0])); cursor.setAttribute("visibility", "visible");
-      read.textContent = [km(p[0]), p[1] != null && `${Math.round(p[1])} м`, (p[4] ?? p[2]) != null && `${dec(p[4] ?? p[2], 1)} км/ч`, clock(p[3][3])].filter(Boolean).join(" · ");
+      read.textContent = [fmt("dist", p[0]), p[1] != null && fmt("ele", p[1]), (p[4] ?? p[2]) != null && fmt("speed", p[4] ?? p[2]), clock(p[3][3])].filter(Boolean).join(" · ");
       point(p[3]);
     };
     svgEl.addEventListener("pointermove", (ev) => hover(at(ev.clientX)));

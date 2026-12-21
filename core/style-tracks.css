@@ -182,8 +182,7 @@
 
 .tk-colors {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
 }
 
 .tk-color {
@@ -847,12 +846,29 @@ body.search-hidden .panel-left {
   cursor: default;
 }
 
-/* цифры с единицами — нажатие меняет единицы */
+/* цифры с единицами — нажатие меняет единицы: в ночном режиме белые, нажатая (и под мышью) — ярко-оранжевая
+   (Грегори 2026-12-21: синий на тёмном не виден) */
 .tk-fact-units {
   cursor: pointer;
   user-select: none;
 }
 
-.tk-fact-units:hover b {
-  color: var(--tone-track);
+:root.night .tk-fact-units b {
+  color: #fff;
+}
+
+.tk-fact-units:hover b,
+.tk-fact-units:active b,
+.tk-splits .tk-units:hover,
+.tk-splits .tk-units:active {
+  color: #ff6d00;
+}
+
+.tk-splits .tk-units {
+  cursor: pointer;
+  user-select: none;
+}
+
+:root.night .tk-splits .tk-units {
+  color: #fff;
 }

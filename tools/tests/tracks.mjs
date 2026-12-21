@@ -195,13 +195,14 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
     // вид активности — значком в цветном кружке в шапке окна, нажатие — список видов и цвета (Грегори 2026-12-21)
     const kp = await run(`(async () => { const head = ${ts}.headKind(); await new Promise((ok) => setTimeout(ok, 100));
       const items = [...document.querySelectorAll(".tk-kind-list:not([hidden]) .tk-kind-item")]; const names = items.map((i) => i.textContent);
+      const row = [...document.querySelectorAll(".tk-kind-list:not([hidden]) .tk-color")].map((b) => Math.round(b.getBoundingClientRect().top)), oneRow = row.length === 8 && new Set(row).size === 1;
       items.find((i) => i.textContent === "Кайтсёрфинг").click(); await new Promise((ok) => setTimeout(ok, 400));
       const t = document.querySelector('[data-panel="tracks"] .panel-title');
       const dot = t.querySelector(".tk-head-dot");
-      return { head, names, chosen: t.title.split(" — ")[0], svg: !!dot?.querySelector("svg[fill=currentColor]"), dot: dot?.style.background || "", gone: !document.querySelector(".tk-kind-head"),
+      return { head, oneRow, names, chosen: t.title.split(" — ")[0], svg: !!dot?.querySelector("svg[fill=currentColor]"), dot: dot?.style.background || "", gone: !document.querySelector(".tk-kind-head"),
         btn: document.querySelector(".tk-kind-btn")?.textContent || null }; })()`);
     check("треки: вид активности — значок в цветном кружке в шапке, нажатие — список со значками; кнопки в окне нет",
-      kp.head && kp.names.includes("Лыжи беговые") && kp.names.includes("Лыжи горные") && kp.names.includes("Кайтсёрфинг") && kp.chosen === "Кайтсёрфинг" && kp.svg && kp.dot && kp.gone
+      kp.head && kp.oneRow && kp.names.includes("Лыжи беговые") && kp.names.includes("Лыжи горные") && kp.names.includes("Кайтсёрфинг") && kp.chosen === "Кайтсёрфинг" && kp.svg && kp.dot && kp.gone
       && kp.btn === null, JSON.stringify(kp));
     await run(`${ts}.select(0.5, 1).then(() => true)`);
     await sleep(300);
@@ -277,13 +278,20 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
         out.a2off = document.querySelector(".tk-jump-a").disabled;
         const f = (l) => [...document.querySelectorAll(".tk-fact")].find((x) => x.lastChild.textContent === l);
         out.u = [f("средняя скорость").firstChild.textContent];
-        for (let k = 0; k < 3; k++) { f("средняя скорость").click(); out.u.push(f("средняя скорость").firstChild.textContent + " | " + f("максимальная скорость").firstChild.textContent); }
-        f("расстояние").click(); out.dist = f("расстояние").firstChild.textContent; f("расстояние").click(); f("расстояние").click();
+        for (let k = 0; k < 3; k++) {
+          f("средняя скорость").click(); await wait();
+          out.u.push(f("средняя скорость").firstChild.textContent + " | " + f("максимальная скорость").firstChild.textContent);
+          if (!k) out.legend = document.querySelector(".tk-leg-speed").textContent;
+        }
+        f("расстояние").click(); await wait(); out.dist = f("расстояние").firstChild.textContent;
+        f("расстояние").click(); await wait(); out.miles = f("расстояние").firstChild.textContent;
+        // мили остались — новое открытие снова с обычными
+        await ${ts}.reopen(); await wait(); out.reopen = f("расстояние").firstChild.textContent;
         return out; })()`);
       check("треки: стрелки на ручках — к началу стоянки слева и к концу стоянки справа, скорость там 0",
         /^22\d м · 0,0 км\/ч$/.test(jp.b1) && /^11\d м · 0,0 км\/ч$/.test(jp.b2) && /^0 м · 0,0 км\/ч$/.test(jp.a1) && jp.a2off, JSON.stringify(jp));
-      check("треки: нажатие на цифру — единицы по кругу (км/ч → мин/км → м/с → км/ч), у всех скоростей сразу",
-        /км\/ч$/.test(jp.u[0]) && /мин\/км \| .*мин\/км$/.test(jp.u[1]) && /м\/с \| .*м\/с$/.test(jp.u[2]) && /км\/ч \| .*км\/ч$/.test(jp.u[3]) && /^\d+ м$/.test(jp.dist), JSON.stringify(jp));
+      check("треки: нажатие на цифру — единицы по кругу (км/ч → мин/км → м/с → км/ч) во всём отчёте, новое открытие — снова обычные",
+        /км\/ч$/.test(jp.u[0]) && /мин\/км \| .*мин\/км$/.test(jp.u[1]) && /м\/с \| .*м\/с$/.test(jp.u[2]) && /км\/ч \| .*км\/ч$/.test(jp.u[3]) && /мин\/км$/.test(jp.legend) && /^\d+ м$/.test(jp.dist) && /мили$/.test(jp.miles) && /^\d+ м$/.test(jp.reopen), JSON.stringify(jp));
       await run(`document.querySelector(".tk-chart").scrollIntoView({ block: "center" }); true`);
       await shot("99f-stops");
       await run(`window.confirm = () => true; document.querySelector('[data-panel="tracks"] .pb-bar .tr-bar-left:last-child .pb-btn:last-child').click(); true`);
