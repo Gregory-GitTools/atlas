@@ -816,3 +816,43 @@ body.search-hidden .panel-left {
   width: calc(100% - 4px);
   height: calc(100% - 4px);
 }
+
+/* стрелки на ручках выбора — к ближайшей стоянке: у левой ручки вправо, у правой влево; сверху графика */
+.tk-jump {
+  position: absolute;
+  top: 2px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  background: #ff6d00;
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.tk-jump-a {
+  left: 13px;
+}
+
+.tk-jump-b {
+  right: 13px;
+}
+
+.tk-jump:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* цифры с единицами — нажатие меняет единицы */
+.tk-fact-units {
+  cursor: pointer;
+  user-select: none;
+}
+
+.tk-fact-units:hover b {
+  color: var(--tone-track);
+}

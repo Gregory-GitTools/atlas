@@ -261,6 +261,34 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
     await run(`window.confirm = () => true; document.querySelector('[data-panel="tracks"] .pb-bar .tr-bar-left:last-child .pb-btn:last-child').click(); true`);
     await sleep(500);
     check("треки: удаление", (await run(`${ts}.stats().tracks`)) === 0);
+    // стрелки на ручках — к стоянкам (Грегори 2026-12-21): стоит 10 с, идёт 40 с, стоит, идёт, стоит; правая — к началу
+    // стоянки левее, левая — к концу стоянки правее. Нажатие на цифру — другие единицы, по кругу
+    {
+      let pos = 0;
+      const stopGpx = `<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="test"><metadata><name>Стоянки</name></metadata><trk><trkseg>${
+        Array.from({ length: 110 }, (_, i) => { if ((i >= 10 && i < 50) || (i >= 60 && i < 100)) pos++; return `<trkpt lat="59.47" lon="${(24.83 + pos * 0.00005).toFixed(6)}"><time>${new Date(Date.UTC(2026, 4, 27, 9, 0, i)).toISOString()}</time></trkpt>`; }).join("")}</trkseg></trk></gpx>`;
+      await run(`${ts}.addText("stops.gpx", ${JSON.stringify(stopGpx)}).then(() => true)`);
+      await sleep(2000);
+      const jp = await run(`(async () => { const wait = () => new Promise((ok) => setTimeout(ok, 300)), out = {};
+        const read = () => document.querySelector(".tk-read").textContent.split(" · ").slice(0, 2).join(" · ");
+        document.querySelector(".tk-jump-b").click(); await wait(); out.b1 = read();
+        document.querySelector(".tk-jump-b").click(); await wait(); out.b2 = read();
+        document.querySelector(".tk-jump-a").click(); await wait(); out.a1 = read();
+        out.a2off = document.querySelector(".tk-jump-a").disabled;
+        const f = (l) => [...document.querySelectorAll(".tk-fact")].find((x) => x.lastChild.textContent === l);
+        out.u = [f("средняя скорость").firstChild.textContent];
+        for (let k = 0; k < 3; k++) { f("средняя скорость").click(); out.u.push(f("средняя скорость").firstChild.textContent + " | " + f("максимальная скорость").firstChild.textContent); }
+        f("расстояние").click(); out.dist = f("расстояние").firstChild.textContent; f("расстояние").click(); f("расстояние").click();
+        return out; })()`);
+      check("треки: стрелки на ручках — к началу стоянки слева и к концу стоянки справа, скорость там 0",
+        /^22\d м · 0,0 км\/ч$/.test(jp.b1) && /^11\d м · 0,0 км\/ч$/.test(jp.b2) && /^0 м · 0,0 км\/ч$/.test(jp.a1) && jp.a2off, JSON.stringify(jp));
+      check("треки: нажатие на цифру — единицы по кругу (км/ч → мин/км → м/с → км/ч), у всех скоростей сразу",
+        /км\/ч$/.test(jp.u[0]) && /мин\/км \| .*мин\/км$/.test(jp.u[1]) && /м\/с \| .*м\/с$/.test(jp.u[2]) && /км\/ч \| .*км\/ч$/.test(jp.u[3]) && /^\d+ м$/.test(jp.dist), JSON.stringify(jp));
+      await run(`document.querySelector(".tk-chart").scrollIntoView({ block: "center" }); true`);
+      await shot("99f-stops");
+      await run(`window.confirm = () => true; document.querySelector('[data-panel="tracks"] .pb-bar .tr-bar-left:last-child .pb-btn:last-child').click(); true`);
+      await sleep(500);
+    }
     // запись трека (приложение Android): своя подмена AtlasTrack — кнопка над «Навигацией», запись с паузой
     // (два куска), стоп кнопкой — трек в «Моих треках», файл приложения стёрт, линия записи с карты убрана
     await run(`(() => { const lines = [], st = { on: false, start: 0, pausedAt: 0, pausedTotal: 0, dist: 0 };

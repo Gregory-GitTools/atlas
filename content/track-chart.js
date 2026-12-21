@@ -138,6 +138,22 @@ export function chart(s, st, changed, point) {
     thumb.style.width = `${Math.max(2, ((prof[st.v1][0] - prof[st.v0][0]) / (total || 1)) * 100)}%`;
     scroll.classList.toggle("whole", st.v0 === 0 && st.v1 === last);
   };
+  // стоянки — [первая, последняя точка]: настоящая скорость в точке медленнее MOVING, не меньше 3 точек подряд;
+  // одна-две точки с дрожью GPS внутри стоянку не рвут
+  const still = (i) => prof[i][4] != null && prof[i][4] < MOVING * 3.6;
+  const stops = [];
+  for (let i = 0; i <= last; i++) {
+    if (!still(i)) continue;
+    const prev = stops[stops.length - 1];
+    if (prev && i - prev[1] <= 3) prev[1] = i; else stops.push([i, i]);
+  }
+  for (let k = stops.length - 1; k >= 0; k--) if (stops[k][1] - stops[k][0] < 2) stops.splice(k, 1);
+  // куда стрелке: правой — начало стоянки левее правой ручки, левой — конец стоянки правее левой
+  const stopNext = (end) => {
+    if (end === "b") { for (let k = stops.length - 1; k >= 0; k--) if (stops[k][0] < st.b && stops[k][0] > st.a) return stops[k][0]; }
+    else for (const [, b] of stops) if (b > st.a && b < st.b) return b;
+    return null;
+  };
   // номер точки по расстоянию от начала
   const idxAt = (d) => { let lo = 0, hi = last; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (prof[mid][0] < d) lo = mid; else hi = mid; } return d - prof[lo][0] < prof[hi][0] - d ? lo : hi; };
   let frame = 0;
@@ -250,6 +266,25 @@ export function chart(s, st, changed, point) {
     showPin();
     svgEl.addEventListener("pointerdown", (ev) => { const i = at(ev.clientX); st.pin = i; showPin(); hover(i); changed(false); });
     svgEl.addEventListener("pointerleave", () => { cursor.setAttribute("visibility", "hidden"); point(st.pin != null ? prof[st.pin][3] : null); });
+    // стрелка на ручке — к ближайшей стоянке: правая — влево, к началу стоянки, левая — вправо, к её концу
+    // (Грегори 2026-12-21: «резать в точке с 0 скоростью»; приехал домой на машине — правой стрелкой до остановки)
+    const jumps = [[ha, "a", "▶", "К концу ближайшей стоянки справа"], [hb, "b", "◀", "К началу ближайшей стоянки слева"]];
+    for (const [el, end, mark, title] of jumps) {
+      const btn = Object.assign(h("button", `tk-jump tk-jump-${end}`, mark), { type: "button", title });
+      btn.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const i = stopNext(end);
+        if (i == null) return;
+        if (end === "a") st.a = i; else st.b = i;
+        place();
+        paintJumps();
+        hover(i);
+        changed(true);
+      });
+      el.append(btn);
+    }
+    const paintJumps = () => { for (const [el, end] of jumps) el.querySelector(".tk-jump").disabled = stopNext(end) == null; };
     for (const [el, end] of [[ha, "a"], [hb, "b"]]) {
       el.addEventListener("pointerdown", (ev) => { ev.preventDefault(); el.setPointerCapture(ev.pointerId); el.dataset.drag = "1"; });
       el.addEventListener("pointermove", (ev) => {
@@ -260,11 +295,12 @@ export function chart(s, st, changed, point) {
         hover(end === "a" ? st.a : st.b);
         changed(false);
       });
-      const up = () => { if (!el.dataset.drag) return; delete el.dataset.drag; changed(true); };
+      const up = () => { if (!el.dataset.drag) return; delete el.dataset.drag; paintJumps(); changed(true); };
       el.addEventListener("pointerup", up);
       el.addEventListener("pointercancel", up);
     }
-    box.place = place;
+    box.place = () => { place(); paintJumps(); };
+    paintJumps();
     placeThumb();
   };
   // колёсико — крупнее и мельче вокруг места под мышью

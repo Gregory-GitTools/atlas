@@ -602,34 +602,64 @@ function stampOf(t) {
   return `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
 }
 
+// единицы цифр трека: нажатие на строку — следующие по кругу, у всех цифр того же рода (Грегори 2026-12-21);
+// первые — обычные (скорость — км/ч)
+const UNITS = {
+  dist: [km, (m) => `${Math.round(m)} м`, (m) => `${dec(m / 1609.344, 2)} мили`],
+  speed: [(v) => `${dec(v, 1)} км/ч`, (v) => (v > 0 ? `${mmss(3600000 / v)} мин/км` : "—"), (v) => `${dec(v / 3.6, 1)} м/с`],
+  dur: [hm, mmss, (ms) => `${dec(ms / 3600000, 2)} ч`],
+  ele: [(e) => `${Math.round(e)} м`, (e) => `${Math.round(e / 0.3048)} фут`],
+};
+const unitOf = (kind) => (settings.get("tracks.units", {})[kind] || 0) % UNITS[kind].length;
+
 // цифры трека — плитки; у горных лыж — спуски и подъёмы, скорость только на спусках
 // (таблицей в два столбика: название и значение, Грегори 2026-12-21)
 function factTiles(s, ski, when = "") {
-  const facts = h("div", "tk-facts");
-  const fact = (label, value) => { if (!value) return; const f = h("div", "tk-fact"); f.append(h("b", "", value), h("span", "", label)); facts.append(f); };
-  fact("расстояние", km(s.dist));
+  const facts = h("div", "tk-facts"), rows = [];
+  // value — строка или [род, число] (тогда единицы меняются нажатием)
+  const fact = (label, ...value) => {
+    if (!value[0]) return;
+    const f = h("div", "tk-fact"), b = h("b");
+    f.append(b, h("span", "", label));
+    const kinds = value.filter(Array.isArray).map(([k]) => k);
+    const paint = () => { b.textContent = value.map((v) => (Array.isArray(v) ? UNITS[v[0]][unitOf(v[0])](v[1]) : v)).join(" · "); };
+    rows.push(paint);
+    paint();
+    if (kinds.length) {
+      f.classList.add("tk-fact-units");
+      f.addEventListener("click", () => {
+        const u = { ...settings.get("tracks.units", {}) };
+        for (const k of new Set(kinds)) u[k] = (unitOf(k) + 1) % UNITS[k].length;
+        settings.set("tracks.units", u);
+        for (const r of rows) r();
+      });
+    }
+    facts.append(f);
+  };
+  const speed = (d, ms) => d / 1000 / (ms / 3600000);
+  fact("расстояние", ["dist", s.dist]);
   fact("время", when);
   if (ski) {
     fact("спусков", String(ski.runs.length));
     fact("подъёмов", String(ski.lifts.length));
-    fact("на спусках", km(ski.dist));
-    fact("время на спусках", ski.time ? hm(ski.time) : "");
-    fact("средняя скорость на спусках", ski.time ? kmh(ski.dist, ski.time) : "");
-    fact("максимальная скорость на спусках", ski.max ? `${dec(ski.max, 1)} км/ч` : "");
-    fact("перепад на спусках", `${Math.round(ski.vert)} м`);
-    fact("на подъёмниках", ski.liftTime ? `${hm(ski.liftTime)} · ${Math.round(ski.liftUp)} м` : "");
-    fact("полное время", s.total ? hm(s.total) : "");
+    fact("на спусках", ["dist", ski.dist]);
+    fact("время на спусках", ski.time && ["dur", ski.time]);
+    fact("средняя скорость на спусках", ski.time && ["speed", speed(ski.dist, ski.time)]);
+    fact("максимальная скорость на спусках", ski.max && ["speed", ski.max]);
+    fact("перепад на спусках", ["ele", ski.vert]);
+    fact("на подъёмниках", ski.liftTime && ["dur", ski.liftTime], ["ele", ski.liftUp]);
+    fact("полное время", s.total && ["dur", s.total]);
   } else {
-    fact("в пути", s.moving ? hm(s.moving) : "");
+    fact("в пути", s.moving && ["dur", s.moving]);
     // полное время — только если были стоянки, иначе оно равно времени в пути
-    fact("полное время", s.total - s.moving > 60000 ? hm(s.total) : "");
-    fact("средняя скорость", s.moving ? kmh(s.dist, s.moving) : "");
-    fact("максимальная скорость", s.maxSpeed ? `${dec(s.maxSpeed, 1)} км/ч` : "");
-    fact("набор высоты", s.maxEle != null ? `${Math.round(s.up)} м` : "");
-    fact("сброс высоты", s.maxEle != null ? `${Math.round(s.down)} м` : "");
+    fact("полное время", s.total - s.moving > 60000 && ["dur", s.total]);
+    fact("средняя скорость", s.moving && ["speed", speed(s.dist, s.moving)]);
+    fact("максимальная скорость", s.maxSpeed && ["speed", s.maxSpeed]);
+    fact("набор высоты", s.maxEle != null && ["ele", s.up]);
+    fact("сброс высоты", s.maxEle != null && ["ele", s.down]);
   }
-  fact("максимальная высота", s.maxEle != null ? `${Math.round(s.maxEle)} м` : "");
-  fact("минимальная высота", s.maxEle != null ? `${Math.round(s.minEle)} м` : "");
+  fact("максимальная высота", s.maxEle != null && ["ele", s.maxEle]);
+  fact("минимальная высота", s.maxEle != null && ["ele", s.minEle]);
   return facts;
 }
 
