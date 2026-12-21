@@ -846,29 +846,31 @@ body.search-hidden .panel-left {
   cursor: default;
 }
 
-/* цифры с единицами — нажатие меняет единицы: в ночном режиме белые, нажатая (и под мышью) — ярко-оранжевая
-   (Грегори 2026-12-21: синий на тёмном не виден) */
-.tk-fact-units {
-  cursor: pointer;
-  user-select: none;
-}
-
-:root.night .tk-fact-units b {
-  color: #fff;
-}
-
-.tk-fact-units:hover b,
-.tk-fact-units:active b,
-.tk-splits .tk-units:hover,
-.tk-splits .tk-units:active {
-  color: #ff6d00;
-}
-
+/* цифры с единицами — нажатие меняет единицы (Грегори 2026-12-21: синий на тёмном не виден): какие можно менять —
+   с пунктиром снизу, днём синие, ночью белые; поменянные (не обычные единицы) и под пальцем — ярко-оранжевые */
+.tk-fact-units,
 .tk-splits .tk-units {
   cursor: pointer;
   user-select: none;
 }
 
+.tk-fact-units b,
+.tk-splits .tk-units {
+  color: var(--accent);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+:root.night .tk-fact-units b,
 :root.night .tk-splits .tk-units {
   color: #fff;
+}
+
+.tk-fact-units.tk-units-on b,
+.tk-splits .tk-units.tk-units-on,
+:root.night .tk-fact-units.tk-units-on b,
+:root.night .tk-splits .tk-units.tk-units-on,
+.tk-fact-units:active b,
+.tk-splits .tk-units:active {
+  color: #ff6d00;
 }

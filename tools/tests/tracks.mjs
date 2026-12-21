@@ -199,10 +199,14 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
       items.find((i) => i.textContent === "Кайтсёрфинг").click(); await new Promise((ok) => setTimeout(ok, 400));
       const t = document.querySelector('[data-panel="tracks"] .panel-title');
       const dot = t.querySelector(".tk-head-dot");
-      return { head, oneRow, names, chosen: t.title.split(" — ")[0], svg: !!dot?.querySelector("svg[fill=currentColor]"), dot: dot?.style.background || "", gone: !document.querySelector(".tk-kind-head"),
+      document.querySelector(".tk-head-dot").click(); await new Promise((ok) => setTimeout(ok, 100));
+      const reopened = !!document.querySelector(".tk-kind-head");
+      document.querySelector(".tk-head-dot").click(); await new Promise((ok) => setTimeout(ok, 100));
+      const toggles = reopened && !document.querySelector(".tk-kind-head");
+      return { head, oneRow, toggles, names, chosen: t.title.split(" — ")[0], svg: !!dot?.querySelector("svg[fill=currentColor]"), dot: dot?.style.background || "", gone: !document.querySelector(".tk-kind-head"),
         btn: document.querySelector(".tk-kind-btn")?.textContent || null }; })()`);
     check("треки: вид активности — значок в цветном кружке в шапке, нажатие — список со значками; кнопки в окне нет",
-      kp.head && kp.oneRow && kp.names.includes("Лыжи беговые") && kp.names.includes("Лыжи горные") && kp.names.includes("Кайтсёрфинг") && kp.chosen === "Кайтсёрфинг" && kp.svg && kp.dot && kp.gone
+      kp.head && kp.oneRow && kp.toggles && kp.names.includes("Лыжи беговые") && kp.names.includes("Лыжи горные") && kp.names.includes("Кайтсёрфинг") && kp.chosen === "Кайтсёрфинг" && kp.svg && kp.dot && kp.gone
       && kp.btn === null, JSON.stringify(kp));
     await run(`${ts}.select(0.5, 1).then(() => true)`);
     await sleep(300);
@@ -285,13 +289,14 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
         }
         f("расстояние").click(); await wait(); out.dist = f("расстояние").firstChild.textContent;
         f("расстояние").click(); await wait(); out.miles = f("расстояние").firstChild.textContent;
+        out.orange = [getComputedStyle(f("расстояние").firstChild).color, getComputedStyle(f("в пути").firstChild).color, getComputedStyle(f("время").firstChild).color];
         // мили остались — новое открытие снова с обычными
         await ${ts}.reopen(); await wait(); out.reopen = f("расстояние").firstChild.textContent;
         return out; })()`);
       check("треки: стрелки на ручках — к началу стоянки слева и к концу стоянки справа, скорость там 0",
         /^22\d м · 0,0 км\/ч$/.test(jp.b1) && /^11\d м · 0,0 км\/ч$/.test(jp.b2) && /^0 м · 0,0 км\/ч$/.test(jp.a1) && jp.a2off, JSON.stringify(jp));
       check("треки: нажатие на цифру — единицы по кругу (км/ч → мин/км → м/с → км/ч) во всём отчёте, новое открытие — снова обычные",
-        /км\/ч$/.test(jp.u[0]) && /мин\/км \| .*мин\/км$/.test(jp.u[1]) && /м\/с \| .*м\/с$/.test(jp.u[2]) && /км\/ч \| .*км\/ч$/.test(jp.u[3]) && /мин\/км$/.test(jp.legend) && /^\d+ м$/.test(jp.dist) && /мили$/.test(jp.miles) && /^\d+ м$/.test(jp.reopen), JSON.stringify(jp));
+        /км\/ч$/.test(jp.u[0]) && /мин\/км \| .*мин\/км$/.test(jp.u[1]) && /м\/с \| .*м\/с$/.test(jp.u[2]) && /км\/ч \| .*км\/ч$/.test(jp.u[3]) && /мин\/км$/.test(jp.legend) && /^\d+ м$/.test(jp.dist) && /мили$/.test(jp.miles) && jp.orange[0] === "rgb(255, 109, 0)" && jp.orange[1] !== jp.orange[0] && jp.orange[2] !== jp.orange[1] && /^\d+ м$/.test(jp.reopen), JSON.stringify(jp));
       await run(`document.querySelector(".tk-chart").scrollIntoView({ block: "center" }); true`);
       await shot("99f-stops");
       await run(`window.confirm = () => true; document.querySelector('[data-panel="tracks"] .pb-bar .tr-bar-left:last-child .pb-btn:last-child').click(); true`);

@@ -130,6 +130,7 @@ export const num = (kind, v) => unitOf(kind).f(v);
 export const fmt = (kind, v) => { const x = unitOf(kind); return x.full ? x.full(v) : x.u ? `${x.f(v)} ${x.u}` : x.f(v); };
 export const nextUnit = (kinds) => { for (const k of new Set(kinds)) units[k] = ((units[k] || 0) + 1) % UNITS[k].length; };
 export const resetUnits = () => { units = {}; };
+export const unitChanged = (kind) => !!units[kind];
 
 // график: высота (заливка) и скорость (линия) по расстоянию; водишь — точка бежит по треку (point(точка) — показать
 // её на карте, null — убрать).

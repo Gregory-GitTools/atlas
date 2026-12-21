@@ -26,7 +26,7 @@ import { countryAt } from "../core/borders.js";
 import { flagUrl } from "../core/flags.js";
 import { saveFile } from "../core/save-file.js";
 import { COLOR, COLORS, clock, day, dec, hm, kindFromFile, km, meters, parseFile, stats } from "./track-file.js";
-import { skiStats, splits, laps, mmss, chart, fmt, num, unit, nextUnit, resetUnits } from "./track-chart.js";
+import { skiStats, splits, laps, mmss, chart, fmt, num, unit, nextUnit, resetUnits, unitChanged } from "./track-chart.js";
 import { recSetup, recInit, recPoll, recRows, recDebug } from "./track-rec.js";
 
 const svg = (d, size = 24) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path d="${d}"/></svg>`;
@@ -615,6 +615,7 @@ function factTiles(s, ski, when = "") {
     b.textContent = value.map((v) => (Array.isArray(v) ? fmt(...v) : v)).join(" · ");
     if (kinds.length) {
       f.classList.add("tk-fact-units");
+      f.classList.toggle("tk-units-on", kinds.some(unitChanged));
       f.addEventListener("click", () => switchUnits(kinds));
     }
     facts.append(f);
@@ -714,7 +715,12 @@ function headKind(t) {
     const off = (e) => { if (e.target.closest(".panel-title")) return; wrap.remove(); document.removeEventListener("click", off); };
     setTimeout(() => document.addEventListener("click", off));
   };
-  title.addEventListener("click", (e) => { if (openId && e.target.closest(".tk-head-dot") && !panel.el.querySelector(".tk-kind-head")) open(); });
+  // повторное нажатие на значок — закрыть (Грегори 2026-12-21)
+  title.addEventListener("click", (e) => {
+    if (!openId || !e.target.closest(".tk-head-dot")) return;
+    const shown = panel.el.querySelector(".tk-kind-head");
+    if (shown) shown.remove(); else open();
+  });
 }
 
 // выбор вида активности: список со значками (в обычном списке браузера значки не нарисовать)
@@ -1057,7 +1063,7 @@ async function openTrack(id, keep = false) {
     const table = h("table", "tk-splits"), thead = h("thead"), body = h("tbody");
     lines.forEach(([label, values, kind], k) => {
       const tr = h("tr"), name = h("th", "", label);
-      if (kind) { name.classList.add("tk-units"); name.addEventListener("click", () => switchUnits([kind])); }
+      if (kind) { name.classList.add("tk-units"); name.classList.toggle("tk-units-on", unitChanged(kind)); name.addEventListener("click", () => switchUnits([kind])); }
       tr.append(name);
       values.forEach((v, j) => {
         const cell = h(k ? "td" : "th", "", v);
