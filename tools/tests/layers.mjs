@@ -230,6 +230,20 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
 
   // погода: стрелки ветра с силой в м/с, прогноз по щелчку, радар осадков
   if (want("weather/wind") && mods.some((m) => m.id === "weather/wind")) {
+    // своя кнопка «Погода» под плеерами (Грегори 2026-12-27): тучка с солнышком, барабан — «Ветер» и «Осадки» сразу
+    // кнопками; нажатие включает слой, как в «Слоях» → «Погода»; второе — выключает; в «Слоях» погода осталась
+    const wb = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), b = document.querySelector(".weather-toggle"), P = document.querySelector(".player-toggle");
+      window.__holdDrums = true; b.click(); await wait(450);
+      const keys = [...document.querySelectorAll(".wheel-weather .layers-circle")].map((c) => c.dataset.key);
+      const under = b.getBoundingClientRect().top > P.getBoundingClientRect().top, icon = !!b.querySelector("circle"), open = b.classList.contains("open");
+      document.querySelector('.wheel-weather .layers-circle[data-key="weather/wind"]').click(); await wait(1500);
+      const on = atlas.modules().find((m) => m.id === "weather/wind").active;
+      document.querySelector('.wheel-weather .layers-circle[data-key="weather/wind"]').click(); await wait(800);
+      const off = !atlas.modules().find((m) => m.id === "weather/wind").active;
+      b.click(); await wait(450); window.__holdDrums = false;
+      return { keys, under, icon, open, on, off, closed: document.querySelector(".wheel-weather").classList.contains("closed"), title: b.title }; })()`);
+    check("погода: своя кнопка под плеерами — тучка с солнышком, барабан «Ветер», «Осадки»; нажатие включает и выключает слой",
+      wb.keys.join() === "weather/wind,weather/radar" && wb.under && wb.icon && wb.open && wb.on && wb.off && wb.closed && wb.title === "Погода", JSON.stringify(wb));
     await run(`atlas.map.jumpTo({ center: [24.7, 59.45], zoom: 9 }); atlas.toggle("weather/wind", true).then(() => true)`);
     for (let i = 0; i < 20 && !(await run(`atlas.map.getLayer("wind") && atlas.map.queryRenderedFeatures({ layers: ["wind"] }).length > 0`)); i++) await sleep(1000);
     const w = await run(`atlas.map.queryRenderedFeatures({ layers: ["wind"] }).map((f) => f.properties.ms)`);

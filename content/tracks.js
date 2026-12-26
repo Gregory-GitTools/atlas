@@ -263,6 +263,7 @@ const LAYERS = ["tracks-casing", "tracks-line", "tracks-lift", "tracks-sel", "tr
 // крупно (от 14) — миниатюры снимков в белой рамке, как в «Моих альбомах» (Грегори 2026-11-27: «И фотки на карту поставим»)
 const THUMB_ZOOM = 14, MAP_THUMB = 88;
 const thumbImgs = new Map(); // id снимка → { name, data } (null — делается или не вышла)
+let thumbN = 0; // имена картинок по порядку (Грегори 2026-12-27: по размеру thumbImgs у всех одновременных было одно имя — одна картинка на всех)
 async function mapThumb(x) {
   if (thumbImgs.has(x.id)) return;
   thumbImgs.set(x.id, null);
@@ -278,7 +279,7 @@ async function mapThumb(x) {
     m.beginPath(); m.roundRect(0, 0, MAP_THUMB, MAP_THUMB, 12); m.fillStyle = "#fff"; m.fill();
     m.beginPath(); m.roundRect(b, b, MAP_THUMB - 2 * b, MAP_THUMB - 2 * b, 12 - b); m.clip();
     m.drawImage(img, sx, sy, side, side, b, b, MAP_THUMB - 2 * b, MAP_THUMB - 2 * b);
-    thumbImgs.set(x.id, { name: `tk-photo-${thumbImgs.size}`, data: m.getImageData(0, 0, MAP_THUMB, MAP_THUMB) });
+    thumbImgs.set(x.id, { name: `tk-photo-${++thumbN}`, data: m.getImageData(0, 0, MAP_THUMB, MAP_THUMB) });
     addThumbs();
     draw();
   } catch { /* картинка не читается (чужой адрес) — остаётся кружок */ }
@@ -386,7 +387,9 @@ function listTitle(name, kind) {
   return [p.date, [k, p.place].filter(Boolean).join(", ")].filter(Boolean).join(" ");
 }
 const hhmm = (ms) => `${Math.floor(ms / 3600000)}:${String(Math.floor(ms / 60000) % 60).padStart(2, "0")}`;
-const listSub = (x) => [x.total && hhmm(x.total), x.dist != null && km(x.dist), x.max && `${dec(x.max, 1)} км/ч`].filter(Boolean);
+// и погода (Грегори 2026-12-27): «27 °C, СЗ 4,9 м/с, —» — без осадков прочерк
+const listSub = (x) => [x.total && hhmm(x.total), x.dist != null && km(x.dist), x.max && `${dec(x.max, 1)} км/ч`,
+  x.weather && `${deg(x.weather.temp)}, ${dirName(x.weather.dir)} ${dec(x.weather.wind, 1)} м/с, ${x.weather.rain >= 0.05 ? `${dec(x.weather.rain, 1)} мм` : "—"}`].filter(Boolean);
 
 function renderList(query = searchText) {
   stopDrawing();
@@ -445,7 +448,9 @@ function renderList(query = searchText) {
   // у треков, сохранённых до длительности в списке, — досчитать
   let more = false;
   for (const x of list) if (x.total === undefined && tracks.get(x.id)) { Object.assign(x, brief(tracks.get(x.id))); more = true; }
+  for (const x of list) if (!x.weather && tracks.get(x.id)?.weather) { x.weather = wxBrief(tracks.get(x.id).weather); more = true; }
   if (more) saveIndex();
+  fillWeather();
   for (const x of list) {
     const r = h("button", "tr-row");
     const icon = h("span", "tr-icon tk-icon");
@@ -471,7 +476,7 @@ function renderList(query = searchText) {
     if (t?.color) icon.style.background = t.color;
     icon.innerHTML = kindOf(t?.kind) ? mdi(kindOf(t.kind)[2]) : trackIcon(18);
     const text = h("span", "tr-row-text");
-    text.append(h("span", "tr-row-title", listTitle(t?.name || e.name, t?.kind)), h("span", "tr-row-sub", [e.albumTitle, ...(t ? listSub(brief(t)) : [])].join(" · ")));
+    text.append(h("span", "tr-row-title", listTitle(t?.name || e.name, t?.kind)), h("span", "tr-row-sub", [e.albumTitle, ...(t ? listSub({ ...brief(t), weather: t.weather }) : [])].join(" · ")));
     r.append(icon, text);
     r.title = `Трек из альбома «${e.albumTitle}»`;
     r.addEventListener("click", () => openTrack(e.key));
@@ -622,8 +627,12 @@ function stampOf(t) {
 // часам от начала до конца; давние — из архива. Узнаётся один раз, хранится в треке (до правки времени трека).
 // Строки — сразу, с «…», чтобы окно не прыгало, когда погода придёт
 const WEATHER = ["temperature_2m", "precipitation", "wind_speed_10m", "wind_gusts_10m", "wind_direction_10m"];
+const deg = (v) => `${v > -0.5 && v < 0 ? "0" : Math.round(v)} °C`;
+const wxBrief = (w) => ({ temp: w.temp, rain: w.rain, wind: w.wind, dir: w.dir });
 async function trackWeather(t) {
-  const pts = t.segs.flat().filter((p) => p[3]), from = pts[0][3], to = pts[pts.length - 1][3];
+  const pts = t.segs.flat().filter((p) => p[3]);
+  if (pts.length < 2) return null;
+  const from = pts[0][3], to = pts[pts.length - 1][3];
   if (t.weather?.from === from && t.weather?.to === to) return t.weather;
   const mid = pts[Math.floor(pts.length / 2)], ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
   const params = new URLSearchParams({ latitude: mid[1].toFixed(3), longitude: mid[0].toFixed(3), start_date: ymd(from), end_date: ymd(to),
@@ -640,14 +649,32 @@ async function trackWeather(t) {
   t.weather = { from, to, temp: avg("temperature_2m"), rain: ks.reduce((a, k) => a + (hr.precipitation[k] || 0), 0), wind: avg("wind_speed_10m"),
     gust: Math.max(...ks.map((k) => hr.wind_gusts_10m[k] || 0)), dir: (Math.atan2(sx, cx) / rad + 360) % 360 };
   if (!t.album) cacheSet(`tracks/${t.id}`, t).catch(() => {});
+  const x = index.find((x) => x.id === t.id);
+  if (x) { x.weather = wxBrief(t.weather); saveIndex(); }
   return t.weather;
+}
+// для списка — погода и у ещё не открытых треков: по одному, в фоне; нет связи — до следующего запуска
+const wxTried = new Set();
+let wxBusy = false, wxOff = false;
+async function fillWeather() {
+  if (wxBusy || wxOff) return;
+  wxBusy = true;
+  let got = false;
+  for (const id of [...index.filter((x) => !x.weather).map((x) => x.id), ...albumIndex.map((e) => e.key)]) {
+    const t = tracks.get(id);
+    if (!t || t.weather || wxTried.has(id)) continue;
+    wxTried.add(id);
+    try { if (await trackWeather(t)) got = true; } catch { wxOff = true; break; }
+  }
+  wxBusy = false;
+  if (got && isOpen("tracks") && !openId) renderList();
 }
 function weatherRows(t, facts) {
   if (t.segs.flat().filter((p) => p[3]).length < 2) return;
   const row = (label) => { const f = h("div", "tk-fact tk-weather"), b = h("b", "", "…"); f.append(b, h("span", "", label)); facts.append(f); return b; };
   const temp = row("средняя температура"), rain = row("осадки"), wind = row("ветер");
   trackWeather(t).then((w) => {
-    temp.textContent = w ? `${w.temp > -0.5 && w.temp < 0 ? "0" : Math.round(w.temp)} °C` : "—";
+    temp.textContent = w ? deg(w.temp) : "—";
     rain.textContent = w ? (w.rain >= 0.05 ? `${dec(w.rain, 1)} мм` : "нет") : "—";
     wind.textContent = w ? `${dirName(w.dir)} ${dec(w.wind, 1)} м/с, порывы ${dec(w.gust, 1)}` : "—";
   }).catch(() => { for (const b of [temp, rain, wind]) b.textContent = "нет связи"; });
@@ -1405,6 +1432,7 @@ register({
   },
   drawAt: (lng, lat) => drawClick({ lngLat: { lng, lat } }),
   reopen: () => openTrack(openId),
+  mapThumbs: (xs) => Promise.all(xs.map(mapThumb)).then(() => xs.map((x) => thumbImgs.get(x.id)?.name)),
   statsOf: (text) => { const s = stats(parseFile("x.gpx", text)); delete s.profile; return s; },
   nameParts, joinName,
   lapsOf: (text) => laps(stats(parseFile("x.gpx", text))).map((r) => ({ dist: Math.round(r.dist), time: r.time })),

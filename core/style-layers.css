@@ -522,6 +522,15 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   transition: transform 0.25s ease;
 }
 
+/* пятая — погода (Грегори 2026-12-27): тучка с солнышком, барабан со слоями погоды */
+.weather-toggle {
+  position: fixed;
+  right: var(--side-r);
+  top: calc(var(--top-inset) + 5 * var(--gap) + 4 * var(--button));
+  z-index: 26;
+  transition: transform 0.25s ease;
+}
+
 /* плеер на телефоне — во весь экран поверх карты; «Свернуть» прячет, музыка играет дальше */
 .player-frame {
   position: fixed;
@@ -538,13 +547,15 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 .search-toggle,
 .places-toggle,
 .wheel-toggle,
-.player-toggle {
+.player-toggle,
+.weather-toggle {
   border-radius: 28%;
 }
 
 .wheel-toggle.open,
 .places-toggle.open,
-.player-toggle.open {
+.player-toggle.open,
+.weather-toggle.open {
   background: var(--panel);
   color: var(--text);
   box-shadow: var(--shadow);
@@ -553,7 +564,8 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 
 .wheel-toggle.open:hover,
 .places-toggle.open:hover,
-.player-toggle.open:hover {
+.player-toggle.open:hover,
+.weather-toggle.open:hover {
   background: var(--panel-hover);
 }
 

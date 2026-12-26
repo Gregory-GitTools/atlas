@@ -140,6 +140,8 @@ const idle = () => run(`new Promise((r) => { const t = Date.now(); const c = () 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT);
 await send("Runtime.enable");
+// экспорт (GPX, KML) в тестах не сохранять в «Загрузки» компьютера (Грегори 2026-12-27)
+if ((await send("Browser.setDownloadBehavior", { behavior: "deny" })).error) await send("Page.setDownloadBehavior", { behavior: "deny" });
 await send("Emulation.setDeviceMetricsOverride", PHONE ? { width: 390, height: 800, deviceScaleFactor: 2, mobile: true }
   : CAR ? { width: 1280, height: 720, deviceScaleFactor: 1, mobile: true } : { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
 if (CAR) {

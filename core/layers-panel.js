@@ -127,6 +127,11 @@ export function initLayersPanel(ctx) {
   const PLACES = "places";
   const layerEntries = () => groupEntries((g) => g.id !== PLACES, true);
   const placeEntries = () => groupEntries((g) => g.id === PLACES, false);
+  // барабан «Погода» — своя кнопка (Грегори 2026-12-27: «кнопку погоды… тучка с солнышком, полный клон Слои → Погода →
+  // Ветер»): слои погоды сразу кнопками барабана; в «Слоях» погода остаётся как была
+  const WEATHER = "weather";
+  const weatherEntries = () => modules("layer").filter(available).filter((m) => m.group !== "hidden" && groupOf(m) === WEATHER)
+    .map((m) => ({ key: m.id, title: m.title, icon: m.icon, tone: GROUPS.find((g) => g.id === WEATHER).tone, solo: m, plain: [] }));
   const groupEntries = (which, withMaps) => {
     const usable = modules("layer").filter(available).filter((m) => m.group !== "hidden");
     // своя кнопка прямо в барабане, без карусели (solo: «Компас», Грегори 2026-12-02: «поставь сразу на кнопку»)
@@ -223,12 +228,13 @@ export function initLayersPanel(ctx) {
   const placesBtn = Object.assign(document.createElement("button"), { className: "btn glass places-toggle", innerHTML: GROUPS.find((g) => g.id === PLACES).icon });
   const lensBtn = Object.assign(document.createElement("button"), { className: "btn glass search-toggle" });
   const playerBtn = playerButton(); // четвёртая — плееры, под кнопками барабанов
+  const weatherBtn = Object.assign(document.createElement("button"), { className: "btn glass weather-toggle", innerHTML: GROUPS.find((g) => g.id === "weather").icon });
   // тающие карусели (Грегори 2026-11-22): открыт один барабан — он выезжает из своей кнопки вниз и сдвигает кнопки
   // ниже; нажали кнопку другого — открытый сразу сворачивается. Нет над ним мыши и пальца — через 5 с шаг назад
   // (карусель растворяется, справа возвращается предыдущая), и так каждые 2 с, пока не растает сам барабан; тогда
   // кнопки поднимаются на свои места
-  const BANDS = ["content", "places", "layers", "player"]; // кнопки сверху вниз
-  const btnOf = { content: lensBtn, places: placesBtn, layers: arrowBtn, player: playerBtn };
+  const BANDS = ["content", "places", "layers", "player", "weather"]; // кнопки сверху вниз
+  const btnOf = { content: lensBtn, places: placesBtn, layers: arrowBtn, player: playerBtn, weather: weatherBtn };
   let openName = null;
   let placeStrip = () => {}; // полоса справа — ставится ниже, у столбика барабанов
   const drumOf = (n) => drums.find((d) => d.name === n);
@@ -247,6 +253,7 @@ export function initLayersPanel(ctx) {
     litSearch();
     paintToggle(arrowBtn, "layers", "Слои карты");
     paintToggle(placesBtn, "places", "Места");
+    paintToggle(weatherBtn, "weather", "Погода");
     // плееры: светится и пока что-то играет
     const music = modules("content").find((m) => m.drum === "player")?.column, song = playerPlaying() && playerSong();
     paintToggle(playerBtn, "player", "Плееры");
@@ -321,6 +328,7 @@ export function initLayersPanel(ctx) {
   arrowBtn.addEventListener("click", () => toggleDrum("layers"));
   placesBtn.addEventListener("click", () => toggleDrum("places"));
   playerBtn.addEventListener("click", () => toggleDrum("player"));
+  weatherBtn.addEventListener("click", () => toggleDrum("weather"));
   // лупа: барабан разделов закрыт — поиск и разделы; открыт — свернуть и то, и другое
   lensBtn.addEventListener("click", () => {
     if (openName === "content") { setSearch(false); setDrum("content", false); } else { setSearch(true); setDrum("content", true); }
@@ -589,7 +597,7 @@ export function initLayersPanel(ctx) {
     };
   }
 
-  const drums = [makeDrum("layers", layerEntries), makeDrum("places", placeEntries), makeDrum("content", contentEntries), makeDrum("player", playerEntries)];
+  const drums = [makeDrum("layers", layerEntries), makeDrum("places", placeEntries), makeDrum("content", contentEntries), makeDrum("player", playerEntries), makeDrum("weather", weatherEntries)];
   onPlayer(renderAll);
 
   // свёрнуто ли окно раздела; цель пути — стрелка на кнопке справа вверху, кнопка навигации в барабане светится
@@ -604,7 +612,7 @@ export function initLayersPanel(ctx) {
     if (a) a.style.transform = `rotate(${r.me ? r.arrow || 0 : 0}deg)`; else paint();
     if (!sameTarget) renderAll();
   });
-  document.body.append(playerBtn, arrowBtn, placesBtn, lensBtn);
+  document.body.append(weatherBtn, playerBtn, arrowBtn, placesBtn, lensBtn);
 
   // подписи и номера кнопок барабанов и каруселей — в Настройках (Грегори 2026-11-21: «пункты видимости подписей»)
   const paintLabels = () => {

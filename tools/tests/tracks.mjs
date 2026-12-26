@@ -300,6 +300,21 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
         /км\/ч$/.test(jp.u[0]) && /мин\/км \| .*мин\/км$/.test(jp.u[1]) && /м\/с \| .*м\/с$/.test(jp.u[2]) && /км\/ч \| .*км\/ч$/.test(jp.u[3]) && /мин\/км$/.test(jp.legend) && /^\d+ м$/.test(jp.dist) && /мили$/.test(jp.miles) && jp.blue.changed === jp.blue.label && jp.blue.plainLabel === jp.blue.label && jp.blue.plain !== jp.blue.label && jp.blue.fixedLabel !== jp.blue.label && /^\d+ м$/.test(jp.reopen), JSON.stringify(jp));
       await run(`document.querySelector(".tk-chart").scrollIntoView({ block: "center" }); true`);
       await shot("99f-stops");
+      const TP = `document.querySelector('[data-panel="tracks"]')`;
+      // в списке после скорости — погода трека (Грегори 2026-12-27): «13 °C, З 7,2 м/с, —»
+      await run(`${TP}.querySelector('.pb-btn[title="Ко всем трекам"]').click(); true`);
+      const rowSub = `[...${TP}.querySelectorAll(".tr-row-sub")].map((e) => e.textContent).join("|")`;
+      for (let i = 0; i < 30 && !/°C/.test(await run(rowSub)); i++) await sleep(500);
+      const wxRow = await run(rowSub);
+      check("треки: в строке списка — длительность, км, макс. скорость и погода (температура, ветер, осадки)",
+        /^0:01 · [\d,]+ к?м · [\d,]+ км\/ч · -?\d+ °C, [А-Я]{1,2} \d+,\d м\/с, (—|[\d,]+ мм)$/.test(wxRow), wxRow);
+      // превью снимков на карте — у каждого своя картинка (было: одно имя у всех, что делались одновременно)
+      const thumbs = await run(`(() => { const pic = (c) => { const k = Object.assign(document.createElement("canvas"), { width: 40, height: 30 }), g = k.getContext("2d");
+          g.fillStyle = c; g.fillRect(0, 0, 40, 30); return k.toDataURL(); };
+        return ${ts}.mapThumbs(["#f00", "#0f0", "#00f"].map((c, i) => ({ id: "test-thumb-" + i, thumb: async () => pic(c) }))); })()`);
+      check("треки: превью снимков на карте — у каждого своя картинка", thumbs.length === 3 && thumbs.every(Boolean) && new Set(thumbs).size === 3, JSON.stringify(thumbs));
+      await run(`[...${TP}.querySelectorAll(".tr-row")].find((r) => r.textContent.includes("Стоянки")).click(); true`);
+      await sleep(800);
       await run(`window.confirm = () => true; document.querySelector('[data-panel="tracks"] .pb-bar .tr-bar-left:last-child .pb-btn:last-child').click(); true`);
       await sleep(500);
     }
