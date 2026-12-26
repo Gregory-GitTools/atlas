@@ -846,31 +846,47 @@ body.search-hidden .panel-left {
   cursor: default;
 }
 
-/* цифры с единицами — нажатие меняет единицы (Грегори 2026-12-21: синий на тёмном не виден): какие можно менять —
-   с пунктиром снизу, днём синие, ночью белые; поменянные (не обычные единицы) и под пальцем — ярко-оранжевые */
+/* цифры с единицами — нажатие меняет единицы (Грегори 2026-12-26): у тех, что можно менять, название всегда синее;
+   значение в обычных единицах — обычное (ночью белое), в других — тоже синее */
 .tk-fact-units,
 .tk-splits .tk-units {
   cursor: pointer;
   user-select: none;
 }
 
-.tk-fact-units b,
-.tk-splits .tk-units {
+.tk-fact-units span,
+.tk-splits .tk-units,
+.tk-fact-units.tk-units-on b,
+.tk-splits tr.tk-units-on td {
   color: var(--accent);
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
 }
 
-:root.night .tk-fact-units b,
-:root.night .tk-splits .tk-units {
+:root.night .tk-fact b {
   color: #fff;
 }
 
-.tk-fact-units.tk-units-on b,
-.tk-splits .tk-units.tk-units-on,
-:root.night .tk-fact-units.tk-units-on b,
-:root.night .tk-splits .tk-units.tk-units-on,
-.tk-fact-units:active b,
-.tk-splits .tk-units:active {
-  color: #ff6d00;
+:root.night .tk-fact-units.tk-units-on b {
+  color: var(--accent);
+}
+
+/* «По отрезкам» / «По кругам» — надпись-переключатель */
+.tk-split-mode {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* шапка открытого трека — дата и время в две строки */
+[data-panel="tracks"] .panel-title > span:last-child {
+  white-space: pre-line;
+  line-height: 1.15;
+}
+
+/* по странам — флаг как есть, без кружка */
+.tk-country .tr-icon {
+  border-radius: 0;
+  background: none;
 }

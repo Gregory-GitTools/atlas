@@ -145,7 +145,7 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
       const n2 = document.querySelector(".tk-name"); n2.value = "Проверочный трек"; n2.dispatchEvent(new Event("change"));
       document.querySelector(".tk-head-dot").click(); document.querySelectorAll(".tk-color")[0].click();
       return { t, head, color, found, icon, note: document.querySelector(".tk-note").value, open: ${ts}.stats().open }; })()`);
-    check("треки: оформление — в шапке дата дд/мм/гггг чч:мм:сс, название, цвет на карте и в списке, заметку находит поиск", look.t === "Вокруг озера" && /^\d\d\/\d\d\/\d{4} \d\d:\d\d:\d\d$/.test(look.head) && look.color === "#e53935"
+    check("треки: оформление — в шапке дата дд/мм/гггг и ниже чч:мм:сс, название, цвет на карте и в списке, заметку находит поиск", look.t === "Вокруг озера" && /^\d\d\/\d\d\/\d{4}\n\d\d:\d\d:\d\d$/.test(look.head) && look.color === "#e53935"
       && JSON.stringify(look.found) === '["Вокруг озера"]' && /229, 57, 53/.test(look.icon) && look.note === "Пикник у маяка" && look.open === "Проверочный трек", JSON.stringify(look));
     // график: точка бежит по треку
     const here = await run(`(() => { const r = document.querySelector(".tk-chart svg").getBoundingClientRect();
@@ -289,14 +289,15 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
         }
         f("расстояние").click(); await wait(); out.dist = f("расстояние").firstChild.textContent;
         f("расстояние").click(); await wait(); out.miles = f("расстояние").firstChild.textContent;
-        out.orange = [getComputedStyle(f("расстояние").firstChild).color, getComputedStyle(f("в пути").firstChild).color, getComputedStyle(f("время").firstChild).color];
+        const col = (l, k) => getComputedStyle(f(l).children[k]).color;
+        out.blue = { changed: col("расстояние", 0), label: col("расстояние", 1), plain: col("в пути", 0), plainLabel: col("в пути", 1), fixedLabel: col("время", 1) };
         // мили остались — новое открытие снова с обычными
         await ${ts}.reopen(); await wait(); out.reopen = f("расстояние").firstChild.textContent;
         return out; })()`);
       check("треки: стрелки на ручках — к началу стоянки слева и к концу стоянки справа, скорость там 0",
         /^22\d м · 0,0 км\/ч$/.test(jp.b1) && /^11\d м · 0,0 км\/ч$/.test(jp.b2) && /^0 м · 0,0 км\/ч$/.test(jp.a1) && jp.a2off, JSON.stringify(jp));
       check("треки: нажатие на цифру — единицы по кругу (км/ч → мин/км → м/с → км/ч) во всём отчёте, новое открытие — снова обычные",
-        /км\/ч$/.test(jp.u[0]) && /мин\/км \| .*мин\/км$/.test(jp.u[1]) && /м\/с \| .*м\/с$/.test(jp.u[2]) && /км\/ч \| .*км\/ч$/.test(jp.u[3]) && /мин\/км$/.test(jp.legend) && /^\d+ м$/.test(jp.dist) && /мили$/.test(jp.miles) && jp.orange[0] === "rgb(255, 109, 0)" && jp.orange[1] !== jp.orange[0] && jp.orange[2] !== jp.orange[1] && /^\d+ м$/.test(jp.reopen), JSON.stringify(jp));
+        /км\/ч$/.test(jp.u[0]) && /мин\/км \| .*мин\/км$/.test(jp.u[1]) && /м\/с \| .*м\/с$/.test(jp.u[2]) && /км\/ч \| .*км\/ч$/.test(jp.u[3]) && /мин\/км$/.test(jp.legend) && /^\d+ м$/.test(jp.dist) && /мили$/.test(jp.miles) && jp.blue.changed === jp.blue.label && jp.blue.plainLabel === jp.blue.label && jp.blue.plain !== jp.blue.label && jp.blue.fixedLabel !== jp.blue.label && /^\d+ м$/.test(jp.reopen), JSON.stringify(jp));
       await run(`document.querySelector(".tk-chart").scrollIntoView({ block: "center" }); true`);
       await shot("99f-stops");
       await run(`window.confirm = () => true; document.querySelector('[data-panel="tracks"] .pb-bar .tr-bar-left:last-child .pb-btn:last-child').click(); true`);

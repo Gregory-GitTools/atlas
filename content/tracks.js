@@ -24,6 +24,7 @@ import * as settings from "../core/settings.js";
 import { openGalleryWith } from "../core/photo-strip.js";
 import { countryAt } from "../core/borders.js";
 import { flagUrl } from "../core/flags.js";
+import { dirName } from "../core/forecast.js";
 import { saveFile } from "../core/save-file.js";
 import { COLOR, COLORS, clock, day, dec, hm, kindFromFile, km, meters, parseFile, stats } from "./track-file.js";
 import { skiStats, splits, laps, mmss, chart, fmt, num, unit, nextUnit, resetUnits, unitChanged } from "./track-chart.js";
@@ -157,7 +158,7 @@ async function addFiles(files) {
       const t = parseFile(f.name, await f.text());
       tracks.set(t.id, t);
       await cacheSet(`tracks/${t.id}`, t);
-      index.push({ id: t.id, name: t.name, date: t.date, dist: stats(t).dist, kind: t.kind, note: t.note || "" });
+      index.push({ id: t.id, name: t.name, date: t.date, ...brief(t), kind: t.kind, note: t.note || "" });
       added.push(t);
     } catch (err) { ctx?.status(`«${f.name}»: ${err.message}`); }
   }
@@ -378,6 +379,15 @@ const listButtons = (on) => {
 const openButton = () => homeList([{ id: "open", title: "Открыть трек…", icon: OPEN_ICON,
   hint: "GPX или KML — выгрузка из Sports Tracker, Strava, часов. Можно просто перетащить файл на карту" }], () => input.click());
 
+// строка списка (Грегори 2026-12-26): «дата время вид, место» — без тире; ниже — длительность чч:мм, расстояние,
+// наибольшая скорость
+function listTitle(name, kind) {
+  const p = nameParts(name), k = kindOf(p.kind || kind)?.[1].toLowerCase();
+  return [p.date, [k, p.place].filter(Boolean).join(", ")].filter(Boolean).join(" ");
+}
+const hhmm = (ms) => `${Math.floor(ms / 3600000)}:${String(Math.floor(ms / 60000) % 60).padStart(2, "0")}`;
+const listSub = (x) => [x.total && hhmm(x.total), x.dist != null && km(x.dist), x.max && `${dec(x.max, 1)} км/ч`].filter(Boolean);
+
 function renderList(query = searchText) {
   stopDrawing();
   trackPhotos = []; photoPick = null;
@@ -432,13 +442,17 @@ function renderList(query = searchText) {
   }
   if (!index.length && !albumIndex.length) nodes.push(h("p", "pb-hint", "Треков пока нет. Выгрузите трек из программы на телефоне (Sports Tracker: тренировка → ⋯ → «Экспорт GPX») и перетащите файл на карту или положите его в папку со снимками. Треки хранятся только на этом устройстве."));
   else if (q && !list.length && !inAlbums.length) nodes.push(h("p", "pb-hint", "Ничего не нашлось"));
+  // у треков, сохранённых до длительности в списке, — досчитать
+  let more = false;
+  for (const x of list) if (x.total === undefined && tracks.get(x.id)) { Object.assign(x, brief(tracks.get(x.id))); more = true; }
+  if (more) saveIndex();
   for (const x of list) {
     const r = h("button", "tr-row");
     const icon = h("span", "tr-icon tk-icon");
     if (x.color) icon.style.background = x.color;
     icon.innerHTML = kindOf(x.kind) ? mdi(kindOf(x.kind)[2]) : trackIcon(18);
     const text = h("span", "tr-row-text");
-    text.append(h("span", "tr-row-title", x.name), h("span", "tr-row-sub", [kindOf(x.kind)?.[1], day(x.date), km(x.dist)].filter(Boolean).join(" · ")));
+    text.append(h("span", "tr-row-title", listTitle(x.name, x.kind)), h("span", "tr-row-sub", listSub(x).join(" · ")));
     r.append(icon, text);
     r.addEventListener("click", () => openTrack(x.id));
     // крестик — удалить трек (Грегори 2026-11-22), как строки истории
@@ -457,7 +471,7 @@ function renderList(query = searchText) {
     if (t?.color) icon.style.background = t.color;
     icon.innerHTML = kindOf(t?.kind) ? mdi(kindOf(t.kind)[2]) : trackIcon(18);
     const text = h("span", "tr-row-text");
-    text.append(h("span", "tr-row-title", t?.name || e.name), h("span", "tr-row-sub", [e.albumTitle, t && day(t.date), t && km(stats(t).dist)].filter(Boolean).join(" · ")));
+    text.append(h("span", "tr-row-title", listTitle(t?.name || e.name, t?.kind)), h("span", "tr-row-sub", [e.albumTitle, ...(t ? listSub(brief(t)) : [])].join(" · ")));
     r.append(icon, text);
     r.title = `Трек из альбома «${e.albumTitle}»`;
     r.addEventListener("click", () => openTrack(e.key));
@@ -470,12 +484,14 @@ function renderList(query = searchText) {
 // кусок — номера точек a..b по порядку записи (как в profile). Правка меняет segs; прежний вид — в истории
 // («Назад», пока открыта страница), исходный трек из файла — в t.orig навсегда («Вернуть как в файле»)
 const history = new Map(); // id → [{ segs, revert }, …] — revert: что ещё вернуть (разрезали — убрать второй трек)
+// для строки списка: расстояние, длительность, наибольшая скорость
+const brief = (t) => { const s = stats(t); return { dist: s.dist, total: s.total, max: s.maxSpeed }; };
 function persist(t) {
   t.date = t.segs[0]?.[0]?.[3] || t.date;
   if (t.album) { writeLater(t); return; } // трек из альбома — в свой файл
   cacheSet(`tracks/${t.id}`, t).catch(() => {});
   const x = index.find((x) => x.id === t.id);
-  if (x) Object.assign(x, { name: t.name, date: t.date, dist: stats(t).dist, kind: t.kind || null, color: t.color || null, note: t.note || "" });
+  if (x) Object.assign(x, { name: t.name, date: t.date, ...brief(t), kind: t.kind || null, color: t.color || null, note: t.note || "" });
   saveIndex();
 }
 function edit(t, segs, revert = null) {
@@ -532,7 +548,7 @@ function without(t, drop) {
 async function store(t) {
   tracks.set(t.id, t);
   await cacheSet(`tracks/${t.id}`, t).catch(() => {});
-  if (!index.some((x) => x.id === t.id)) index.push({ id: t.id, name: t.name, date: t.date, dist: stats(t).dist, kind: t.kind || null });
+  if (!index.some((x) => x.id === t.id)) index.push({ id: t.id, name: t.name, date: t.date, ...brief(t), kind: t.kind || null });
   saveIndex();
 }
 function forget(id) {
@@ -594,12 +610,47 @@ function nameParts(name = "") {
   return { date, kind: k?.[0] || null, place };
 }
 const joinName = ({ date, kind, place }) => [date, [kindOf(kind)?.[1].toLowerCase(), place].filter(Boolean).join(", ")].filter(Boolean).join(" — ");
-// дата и время начала — в шапке окна: дд/мм/гггг чч:мм:сс
+// дата и время начала — в шапке окна: дд/мм/гггг и ниже чч:мм:сс (Грегори 2026-12-26: в две строки)
 function stampOf(t) {
   const at = t.segs.flat().find((p) => p[3])?.[3] || t.date;
   if (!at) return t.name;
   const d = new Date(at), z = (n) => String(n).padStart(2, "0");
-  return `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+  return `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()}\n${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+}
+
+// погода во время трека (Грегори 2026-12-26): средняя температура, осадки, ветер — Open-Meteo по середине трека и
+// часам от начала до конца; давние — из архива. Узнаётся один раз, хранится в треке (до правки времени трека).
+// Строки — сразу, с «…», чтобы окно не прыгало, когда погода придёт
+const WEATHER = ["temperature_2m", "precipitation", "wind_speed_10m", "wind_gusts_10m", "wind_direction_10m"];
+async function trackWeather(t) {
+  const pts = t.segs.flat().filter((p) => p[3]), from = pts[0][3], to = pts[pts.length - 1][3];
+  if (t.weather?.from === from && t.weather?.to === to) return t.weather;
+  const mid = pts[Math.floor(pts.length / 2)], ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const params = new URLSearchParams({ latitude: mid[1].toFixed(3), longitude: mid[0].toFixed(3), start_date: ymd(from), end_date: ymd(to),
+    hourly: WEATHER.join(","), wind_speed_unit: "ms", timeformat: "unixtime", timezone: "GMT" });
+  const api = Date.now() - to > 80 * 86400000 ? "https://archive-api.open-meteo.com/v1/archive" : "https://api.open-meteo.com/v1/forecast";
+  const res = await fetch(`${api}?${params}`);
+  if (!res.ok) throw new Error(`Open-Meteo: ${res.status}`);
+  const hr = (await res.json()).hourly;
+  // часы трека; короткий трек внутри одного часа — ближайший час
+  let ks = hr.time.map((_, k) => k).filter((k) => hr.time[k] * 1000 >= from - 1800000 && hr.time[k] * 1000 <= to + 1800000 && hr.temperature_2m[k] != null);
+  if (!ks.length) return null;
+  const avg = (key) => ks.reduce((a, k) => a + hr[key][k], 0) / ks.length;
+  const rad = Math.PI / 180, sx = ks.reduce((a, k) => a + Math.sin(hr.wind_direction_10m[k] * rad), 0), cx = ks.reduce((a, k) => a + Math.cos(hr.wind_direction_10m[k] * rad), 0);
+  t.weather = { from, to, temp: avg("temperature_2m"), rain: ks.reduce((a, k) => a + (hr.precipitation[k] || 0), 0), wind: avg("wind_speed_10m"),
+    gust: Math.max(...ks.map((k) => hr.wind_gusts_10m[k] || 0)), dir: (Math.atan2(sx, cx) / rad + 360) % 360 };
+  if (!t.album) cacheSet(`tracks/${t.id}`, t).catch(() => {});
+  return t.weather;
+}
+function weatherRows(t, facts) {
+  if (t.segs.flat().filter((p) => p[3]).length < 2) return;
+  const row = (label) => { const f = h("div", "tk-fact tk-weather"), b = h("b", "", "…"); f.append(b, h("span", "", label)); facts.append(f); return b; };
+  const temp = row("средняя температура"), rain = row("осадки"), wind = row("ветер");
+  trackWeather(t).then((w) => {
+    temp.textContent = w ? `${w.temp > -0.5 && w.temp < 0 ? "0" : Math.round(w.temp)} °C` : "—";
+    rain.textContent = w ? (w.rain >= 0.05 ? `${dec(w.rain, 1)} мм` : "нет") : "—";
+    wind.textContent = w ? `${dirName(w.dir)} ${dec(w.wind, 1)} м/с, порывы ${dec(w.gust, 1)}` : "—";
+  }).catch(() => { for (const b of [temp, rain, wind]) b.textContent = "нет связи"; });
 }
 
 // цифры трека — плитки; у горных лыж — спуски и подъёмы, скорость только на спусках
@@ -925,7 +976,9 @@ async function openTrack(id, keep = false) {
   s.lifts = ski?.lifts || [];
   liftPieces = ski?.lifts.length ? pieces(t, (g) => ski.lifts.some(([a, b]) => g >= a && g <= b)) : null;
   // порядок (Грегори 2026-12-21): кнопки, название, цвет, заметка, цифры, отрезки и круги, фото, график и правка
-  const nodes = [bar, looks(t), trackPath(t), factTiles(s, ski, when)];
+  const facts = factTiles(s, ski, when);
+  weatherRows(t, facts);
+  const nodes = [bar, looks(t), trackPath(t), facts];
   const splitNodes = [], photoNodes = [], chartNodes = [];
 
   // выбранный кусок: его цифры и правка
@@ -1034,14 +1087,20 @@ async function openTrack(id, keep = false) {
     const byLaps = splitSize === "laps" && lapRows.length > 0, size = typeof splitSize === "number" ? splitSize : 1000;
     const head = h("div", "tk-split-head");
     const word = (n) => (n % 10 === 1 && n % 100 !== 11 ? "круг" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "круга" : "кругов");
-    head.append(h("span", "", byLaps ? `По кругам · ${lapRows.length} ${word(lapRows.length)}` : "По отрезкам"));
+    // по отрезкам или по кругам — нажатием на надпись (Грегори 2026-12-26)
+    const mode = h(lapRows.length ? "button" : "span", lapRows.length ? "tk-split-mode" : "", byLaps ? `По кругам · ${lapRows.length} ${word(lapRows.length)}` : "По отрезкам");
+    if (lapRows.length) {
+      mode.type = "button";
+      mode.title = byLaps ? "Показать по отрезкам" : "Показать по кругам";
+      mode.addEventListener("click", () => { splitSize = byLaps ? size : "laps"; settings.set("tracks.split", splitSize); openTrack(id, true); });
+    }
+    head.append(mode);
     const chip = (value, text) => {
       const b = h("button", "tk-chip" + (value === (byLaps ? "laps" : size) ? " on" : ""), text);
       b.addEventListener("click", () => { splitSize = value; settings.set("tracks.split", value); openTrack(id, true); });
       head.append(b);
     };
-    if (s.dist > 1000) for (const v of [1000, 2000, 5000, 10000]) chip(v, `${v / 1000} км`);
-    if (lapRows.length) chip("laps", "Круги");
+    if (s.dist > 1000 && !byLaps) for (const v of [1000, 2000, 5000, 10000]) chip(v, `${v / 1000} км`);
     // отрезок (круг) — столбец, цифры — строки (Грегори 2026-12-21: «поменять местами строки и столбцы»); столбцы
     // прокручиваются вбок внутри таблицы, окно не расползается
     const list = byLaps ? lapRows : splits(s, size);
@@ -1063,7 +1122,7 @@ async function openTrack(id, keep = false) {
     const table = h("table", "tk-splits"), thead = h("thead"), body = h("tbody");
     lines.forEach(([label, values, kind], k) => {
       const tr = h("tr"), name = h("th", "", label);
-      if (kind) { name.classList.add("tk-units"); name.classList.toggle("tk-units-on", unitChanged(kind)); name.addEventListener("click", () => switchUnits([kind])); }
+      if (kind) { name.classList.add("tk-units"); tr.classList.toggle("tk-units-on", unitChanged(kind)); name.addEventListener("click", () => switchUnits([kind])); }
       tr.append(name);
       values.forEach((v, j) => {
         const cell = h(k ? "td" : "th", "", v);
@@ -1308,6 +1367,7 @@ register({
   kind: "content",
   title: "Мои треки",
   tone: "track",
+  sends: "место и часы трека — погода во время трека (Open-Meteo)",
   hint: "Свои треки из Sports Tracker и других программ: на карте, расстояние, время, высота",
   icon: ICON,
   column: {
