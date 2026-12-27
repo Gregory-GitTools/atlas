@@ -324,7 +324,7 @@ body.has-photo-strip .status {
 
 .wheel {
   position: fixed;
-  right: calc(var(--side-r) + var(--drum-off, 1) * var(--wheel-step) - var(--gap) * 1.5);
+  right: calc(var(--side-r) + var(--wheel-step) - var(--gap) * 1.5);
   z-index: 20;
   width: calc(var(--button) + 3 * var(--gap));
   touch-action: none;
@@ -352,18 +352,6 @@ body.has-photo-strip .status {
 
 .wheel-strip[hidden] {
   display: none;
-}
-
-/* разделы — под лупой, в её столбце (рядом строка поиска), их карусели — левее на шаг меньше */
-.wheel-content,
-.layers-sub.sub-content,
-.layers-sub.sub-content-2,
-.layers-sub.sub-content-3 {
-  --drum-off: 0;
-}
-
-.wheel-content .wheel-cell > .layers-circle::before {
-  right: calc(-1 * var(--side-r) - 4px);
 }
 
 /* закрыт — уходит вправо, к своей кнопке, и гаснет */
@@ -531,13 +519,29 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   display: none;
 }
 
-/* кнопки барабанов — столбиком справа вверху, по номерам барабанов: лупа (разделы), «Места», «Слои» (Грегори
-   2026-11-21: «поднимаем карусели наверх, кнопку языков прячем»); полупрозрачные (glass), барабан открыт — белая.
-   Открытый барабан сдвигает кнопки ниже вниз, растаял — поднимаются на места */
+/* кнопки барабанов — столбиком справа вверху под лупой, по номерам барабанов: разделы, «Места», «Слои» (Грегори
+   2026-11-21: «поднимаем карусели наверх, кнопку языков прячем»; 2026-12-27: разделы — своей кнопкой);
+   полупрозрачные (glass), барабан открыт — белая. Открытый барабан сдвигает кнопки ниже вниз, растаял — поднимаются */
+.content-toggle {
+  position: fixed;
+  right: var(--side-r);
+  top: calc(var(--top-inset) + 2 * var(--gap) + 1 * var(--button));
+  z-index: 26;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* логотип Atlas во всю кнопку */
+.content-toggle .start-logo {
+  width: calc(var(--button) - 4px);
+  height: calc(var(--button) - 4px);
+  object-fit: contain;
+  pointer-events: none;
+}
+
 .places-toggle {
   position: fixed;
   right: var(--side-r);
-  top: calc(var(--top-inset) + 2 * var(--gap) + var(--button));
+  top: calc(var(--top-inset) + 6 * var(--gap) + 5 * var(--button));
   z-index: 26;
   transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -582,6 +586,7 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 /* кнопки барабанов — скруглённые квадраты, как значок Atlas в шторке телефона: не сливаются с круглыми кнопками
    барабанов (Грегори 2026-11-24: «поменять форму главных кнопок на скруглённую прямоугольную, как кнопки на Samsung») */
 .search-toggle,
+.content-toggle,
 .places-toggle,
 .wheel-toggle,
 .player-toggle,
@@ -590,6 +595,8 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 }
 
 .wheel-toggle.open,
+.content-toggle.open,
+.search-toggle.open,
 .places-toggle.open,
 .player-toggle.open,
 .weather-toggle.open {
@@ -600,95 +607,65 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 }
 
 .wheel-toggle.open:hover,
+.content-toggle.open:hover,
+.search-toggle.open:hover,
 .places-toggle.open:hover,
 .player-toggle.open:hover,
 .weather-toggle.open:hover {
   background: var(--panel-hover);
 }
 
-/* лупа справа вверху (Грегори, 2026-11-02) — полупрозрачная (glass), как треугольник; открыт поиск —
-   на её месте логотип Atlas во весь кружок (лупа — в строке поиска), режим раздела — значок раздела в
-   кружке его цвета */
+/* лупа справа вверху (Грегори, 2026-11-02) — полупрозрачная (glass), открыт поиск — белая; значок всегда лупа
+   (Грегори 2026-12-27: «лупа открывает и закрывает окно поиска, сама кнопка значок не меняет») */
 .search-toggle {
   position: fixed;
   right: var(--side-r);
   top: calc(var(--top-inset) + var(--gap));
   z-index: 26;
-}
-
-/* открыт поиск — лупа (или стрелка к цели) на белом кружке (Грегори 2026-11-06: «логотип не используем,
-   логично — лупа»); поиск спрятан — полупрозрачная, как треугольник */
-.search-toggle {
   padding: 0;
 }
 
-.search-toggle.open:not(.idle) {
+.search-toggle.open {
   background: var(--panel);
   color: var(--text);
   box-shadow: var(--shadow);
   filter: none;
 }
 
-.search-toggle.open:not(.idle):hover {
-  background: var(--panel-hover);
-}
-
-.search-toggle.open > svg {
-  width: calc(var(--button) - 8px);
-  height: calc(var(--button) - 8px);
-}
-
-/* стрелка к цели — по центру кружка, поворачивается вокруг середины (у кнопки position: fixed — опора) */
-.search-toggle > .search-card-arrow {
-  position: absolute;
-  inset: 0;
-  width: auto;
-  height: auto;
-}
-
-.search-toggle > .search-card-arrow svg {
-  width: calc(var(--button) - 4px);
-  height: calc(var(--button) - 4px);
-}
-
-.search-toggle.idle > .search-card-arrow {
-  filter: drop-shadow(0 0 1px var(--halo)) drop-shadow(0 0 1px var(--halo));
-}
-
-.search-toggle.mode {
-  box-shadow: var(--shadow);
-  filter: none;
-}
-
-.search-toggle.mode svg {
-  width: calc(var(--button) - 8px);
-  height: calc(var(--button) - 8px);
-}
-
-/* поиск закрыт — только значок цвета раздела, без своего фона и тени (как треугольник); с белым кантом,
-   чтобы читался на любой карте */
-.search-toggle.mode.idle {
-  box-shadow: none;
-  filter: drop-shadow(0 0 1px var(--halo)) drop-shadow(0 0 1px var(--halo));
-}
-
-/* логотип при закрытом поиске — без тени, просто шар на карте */
-.search-toggle.open.idle {
-  box-shadow: none;
-}
-
-/* кнопки барабана — цвет группы (Грегори, 2026-10-29: «наоборот»): выключено — яркая заливка, значок белый;
-   включено — светлая заливка цвета группы, значок цветом группы */
+/* кнопки барабана — на прозрачном, значок цвета группы с белым кантом (как в Volt, Грегори 2026-12-27: «все
+   кнопки барабанов на прозрачном фоне, а те, что имеют погружение в следующий барабан, — с круглой тенью»);
+   включено — светлая заливка цвета группы, кольцо и галочка */
 .layers-circle {
   --tone: var(--tone-maps);
   display: grid;
   place-items: center;
-  background: var(--tone);
-  color: #fff;
+  background: transparent;
+  box-shadow: none;
+  color: var(--tone);
+}
+
+.layers-circle > svg {
+  width: 28px;
+  height: 28px;
+  filter: drop-shadow(0 0 1px var(--halo)) drop-shadow(0 0 1px var(--halo));
 }
 
 .layers-circle:hover {
-  background: color-mix(in srgb, var(--tone) 85%, #000);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+}
+
+/* открывает карусель — круглая подложка с тенью */
+.layers-circle.group {
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.layers-circle.group:hover {
+  background: var(--panel-hover);
+}
+
+.layers-circle.group > svg {
+  filter: none;
 }
 
 .layers-circle.on {
@@ -703,6 +680,10 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 /* включено — кроме светлой заливки ещё кольцо и галочка в углу (Грегори 2026-11-05: «нужен заметный знак») */
 .layers-circle.on {
   position: relative;
+  box-shadow: inset 0 0 0 2.5px var(--tone);
+}
+
+.layers-circle.group.on {
   box-shadow: var(--shadow), inset 0 0 0 2.5px var(--tone);
 }
 

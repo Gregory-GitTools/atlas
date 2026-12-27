@@ -395,22 +395,6 @@ body.go-nav-off .go-menu {
   pointer-events: none;
 }
 
-/* при старте — логотип (из travel-earth) во весь кружок, без фона; после первого щелчка его больше нет */
-.search-toggle.drop,
-.search-toggle.drop:hover {
-  padding: 0;
-  background: none;
-  box-shadow: none;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
-}
-
-.search-toggle .start-logo {
-  width: calc(var(--button) + 4px);
-  height: calc(var(--button) + 4px);
-  object-fit: contain;
-  pointer-events: none;
-}
-
 /* компьютер: строка поиска — шириной с окно раздела и вровень с ним (Грегори 2026-11-06) */
 @media (min-width: 601px) {
   .search {
@@ -592,7 +576,7 @@ body.go-nav-off .go-menu {
    bottom — по середине барабана */
 .layers-sub.carousel {
   display: block;
-  right: calc(var(--side-r) + (var(--level, 0) + 1 + var(--drum-off, 1)) * var(--wheel-step) - var(--gap) * 1.5);
+  right: calc(var(--side-r) + (var(--level, 0) + 2) * var(--wheel-step) - var(--gap) * 1.5);
   width: calc(var(--button) + 3 * var(--gap));
   max-height: none;
   overflow: visible;
@@ -662,17 +646,30 @@ body.go-nav-off .go-menu {
 }
 
 /* значки карусели — один вид (Грегори 2026-11-24: «разное оформление кнопок… приведём к одному виду»):
-   белый кружок в кольце — цвета слоя на карте, иначе цвета группы; включено — светлая заливка и галочка.
-   Отличается от заливных кнопок барабана позади — карусель не сливается с ним */
+   на прозрачном (2026-12-27, как в Volt), в кольце — цвета слоя на карте, иначе цвета группы, значок с белым
+   кантом; ведёт в следующую карусель — круглая подложка с тенью; включено — светлая заливка и галочка */
 .carousel .layers-icon {
   position: relative;
   width: var(--button);
   height: var(--button);
   border-width: 3px;
   border-color: var(--tone);
-  background: var(--panel);
+  background: transparent;
   color: var(--text);
+  box-shadow: none;
+}
+
+.carousel .layers-icon > svg {
+  filter: drop-shadow(0 0 1px var(--halo)) drop-shadow(0 0 1px var(--halo));
+}
+
+.carousel .layers-item.group .layers-icon {
+  background: var(--panel);
   box-shadow: var(--shadow);
+}
+
+.carousel .layers-item.group .layers-icon > svg {
+  filter: none;
 }
 
 .carousel .layers-icon > svg {
@@ -681,6 +678,10 @@ body.go-nav-off .go-menu {
 }
 
 .carousel .layers-item:hover .layers-icon {
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+}
+
+.carousel .layers-item.group:hover .layers-icon {
   background: var(--panel-hover);
 }
 

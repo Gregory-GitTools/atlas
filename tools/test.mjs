@@ -185,22 +185,27 @@ try {
     for (let x = 0.5; x < 60; x++) for (let y = 0.5; y < 40; y++) { k++; const p = [x * W / 60, y * H / 40], q = m.project(m.unproject(p)); if (Math.hypot(q.x - p[0], q.y - p[1]) < 2) n++; }
     return { center: [Math.round(c.lng), Math.round(c.lat)], space: +(1 - n / k).toFixed(3) }; })()`);
   check("старт: глобус крупно — космоса около 10 % экрана, в середине Европа", globe.center.join() === "15,50" && globe.space > 0.05 && globe.space < 0.15, JSON.stringify(globe));
-  // при старте всё закрыто, на кнопке справа вверху — логотип; барабан разделов — «Поиском места» в центре
-  const start = await run(`({ logo: !!document.querySelector(".search-toggle .start-logo"), search: document.body.classList.contains("search-hidden"),
+  // при старте всё закрыто; логотип — на кнопке разделов, лупа своя; барабан разделов — «Поиском места» в центре
+  const start = await run(`({ logo: !!document.querySelector(".content-toggle .start-logo"), lensLogo: !!document.querySelector(".search-toggle .start-logo"),
+    search: document.body.classList.contains("search-hidden"),
     wheels: [...document.querySelectorAll(".wheel")].every((w) => w.classList.contains("closed")), panels: [...document.querySelectorAll(".panel")].every((p) => p.hidden) })`);
-  // щелчок — поиск и барабан разделов, в центре «Поиск места», на кнопке лупа; второй — всё закрыть, снова логотип
-  start.mid = await run(`(async () => { const L = document.querySelector(".search-toggle"); L.click(); await new Promise((r) => setTimeout(r, 500));
-    const m = [...document.querySelectorAll(".wheel-content .wheel-cell:not([hidden])")].sort((a, b) => b.style.zIndex - a.style.zIndex)[0]?.querySelector(".layers-circle").ariaLabel
-      + (L.querySelector(".start-logo") ? " (логотип при открытом поиске)" : "");
-    L.click(); await new Promise((r) => setTimeout(r, 300)); return m + (L.querySelector(".start-logo") ? "" : " (нет логотипа после закрытия)"); })()`);
-  check("старт: всё закрыто, на кнопке справа вверху — логотип; первый щелчок — «Поиск места» в центре барабана",
-    start.logo && start.search && start.wheels && start.panels && start.mid === "Поиск", JSON.stringify(start));
+  // лупа — только строка поиска, значок не меняется, барабанов не открывает; кнопка разделов — барабан разделов
+  start.lens = await run(`(async () => { const L = document.querySelector(".search-toggle"), icon = window.__lensIcon = L.innerHTML, w = () => new Promise((r) => setTimeout(r, 450));
+    L.click(); await w(); const shown = !document.body.classList.contains("search-hidden"), same1 = L.innerHTML === icon,
+      drums = [...document.querySelectorAll(".wheel")].every((x) => x.classList.contains("closed"));
+    L.click(); await w(); return { shown, hidden: document.body.classList.contains("search-hidden"), same: same1 && L.innerHTML === icon, drums }; })()`);
+  start.mid = await run(`(async () => { const C = document.querySelector(".content-toggle"); C.click(); await new Promise((r) => setTimeout(r, 500));
+    const m = [...document.querySelectorAll(".wheel-content .wheel-cell:not([hidden])")].sort((a, b) => b.style.zIndex - a.style.zIndex)[0]?.querySelector(".layers-circle").ariaLabel;
+    C.click(); await new Promise((r) => setTimeout(r, 800)); return m + (document.querySelector(".wheel-content").classList.contains("closed") ? "" : " (не закрылся)"); })()`);
+  check("старт: всё закрыто, логотип на кнопке разделов, лупа только прячет и показывает поиск (значок тот же); разделы — «Поиск места» в центре",
+    start.logo && !start.lensLogo && start.search && start.wheels && start.panels && start.lens.shown && start.lens.hidden && start.lens.same && start.lens.drums
+      && start.mid === "Поиск", JSON.stringify(start));
   check("правка: EXIF исходника переносится — поворот 1, новый размер кадра, место съёмки остаётся",
     exifCheck.before.orientation === 6 && exifCheck.after.orientation === 1 && exifCheck.after.width === 1234 && exifCheck.after.height === 567 && exifCheck.after.gps, JSON.stringify(exifCheck));
   const extras = await run(`({ stars: document.querySelector("canvas.stars")?.width > 0, scale: document.querySelector(".maplibregl-ctrl-scale")?.textContent,
     geo: !!document.querySelector(".geo-btn"), order: [...document.querySelectorAll(".maplibregl-ctrl-bottom-left .map-btn button")].map((b) => b.className.split(" ").pop()),
     zoom: !!document.querySelector(".maplibregl-ctrl-zoom-in, .maplibregl-ctrl-compass"),
-    glass: [...document.querySelectorAll(".map-btn button, .wheel-toggle, .places-toggle, .search-toggle")].every((b) => b.classList.contains("glass")) })`);
+    glass: [...document.querySelectorAll(".map-btn button, .wheel-toggle, .places-toggle, .search-toggle, .content-toggle")].every((b) => b.classList.contains("glass")) })`);
   check("звёзды, шкала, навигация", extras.stars && /км|м$/.test(extras.scale || "") && extras.geo, JSON.stringify(extras));
   check("слева внизу: навигация и компас — полупрозрачные, без «+ −»",
     JSON.stringify(extras.order) === '["geo-btn","pos-btn","compass-btn"]' && !extras.zoom && extras.glass, JSON.stringify(extras));
@@ -329,7 +334,7 @@ try {
   // «Куда идти» — в самом окне поиска (Грегори 2026-11-04: «не под строкой поиска, а в окне поиска»): «Сюда»
   // в окне на карте — точка, строка поиска «Куда», в её списке стрелка, расстояние и сторона; путь пешком
   const navPanel = `document.querySelector(".search-card")`, navList = `document.querySelector(".search-results")`;
-  const exitModeNav = `(() => { for (let k = 0; k < 3 && (!document.body.classList.contains("search-hidden") || !document.querySelector(".wheel-content").classList.contains("closed")); k++) document.querySelector(".search-toggle").click(); return true; })()`;
+  const exitModeNav = `(() => { if (!document.body.classList.contains("search-hidden")) document.querySelector(".search-toggle").click(); if (!document.querySelector(".wheel-content").classList.contains("closed")) document.querySelector(".content-toggle").click(); return true; })()`;
   const navStats = `atlas.modules().find((m) => m.id === "content/navigation").stats()`;
   const here = await run(`(async () => { const { track } = await import(new URL("core/popups.js", location.href));
     const p = track(new atlas.ctx.maplibregl.Popup()).setLngLat([24.76, 59.43]).setHTML('<div class="popup-title">Проба</div>').addTo(atlas.map);
@@ -788,10 +793,10 @@ try {
   check("навигация: карточка пути открыта — карта за мной не ходит; стрелка вверх — точки маршрута (тоже не ходит); свернули — сразу ко мне",
     held === true && build.view && build.hold && build.saved && cardBack && !freed.hold && freed.follow && Math.abs(freed.me.x) <= 3, JSON.stringify({ held, build, cardBack, freed }));
   const navBtn = `document.querySelector('.wheel-content .layers-circle[data-key="content/navigation"]')`;
-  const folded = await run(`({ card: !${navPanel}.hidden, btn: ${navBtn}.classList.contains("on"), arrow: !!document.querySelector(".search-toggle .search-card-arrow") })`);
+  const folded = await run(`({ card: !${navPanel}.hidden, btn: ${navBtn}.classList.contains("on"), arrow: document.querySelector(".search-toggle").innerHTML !== window.__lensIcon })`);
   await tap("content/navigation");
   const unfolded = await run(`({ card: !${navPanel}.hidden })`);
-  check("навигация: «Свернуть» — карточка уходит, кнопка навигации в барабане светится, на кнопке справа вверху стрелка; кнопка навигации — снова карточка", !folded.card && folded.btn && folded.arrow && unfolded.card, JSON.stringify({ folded, unfolded }));
+  check("навигация: «Свернуть» — карточка уходит, кнопка навигации в барабане светится, значок лупы тот же; кнопка навигации — снова карточка", !folded.card && folded.btn && !folded.arrow && unfolded.card, JSON.stringify({ folded, unfolded }));
   await run(`[...${navPanel}.querySelectorAll(".go-close")].find((b) => b.title === "Убрать точку").click(); true`);
   await sleep(200);
   check("куда идти: крестик убирает точку", !(await run(`atlas.route.state().target`)) && !(await run(`!!${navPanel}.querySelector(".nav-card")`)));
@@ -799,8 +804,8 @@ try {
   // режим тот же (ничего не сброшено)
   await run(exitModeNav);
   await sleep(300);
-  const closedLens = await run(`({ hidden: document.body.classList.contains("search-hidden"), mode: document.querySelector(".search-toggle").classList.contains("mode"),
-    nav: !!document.querySelector(".search-toggle svg path")?.getAttribute("d").startsWith("M12 2 4.5"), wheel: !document.querySelector(".wheel-content").classList.contains("closed") })`);
+  const closedLens = await run(`({ hidden: document.body.classList.contains("search-hidden"), lens: document.querySelector(".search-toggle").innerHTML === window.__lensIcon,
+    nav: atlas.geo.state().on, wheel: !document.querySelector(".wheel-content").classList.contains("closed") })`);
   await run(`document.querySelector(".search-toggle").click(); true`);
   await sleep(300);
   const reopened = await run(`({ placeholder: document.querySelector(".search-box input").placeholder, focus: document.activeElement === document.querySelector(".search-box input"), list: !document.querySelector(".search-results").hidden })`);
@@ -815,11 +820,11 @@ try {
   await sleep(400);
   const afterSearch = await run(`document.body.classList.contains("search-hidden")`);
   check("«Назад» на телефоне: сначала подсказки, потом поиск", backList0 && !afterList.list && afterList.search && afterSearch, JSON.stringify({ backList0, afterList, afterSearch }));
-  check("кнопка поиска: закрывает и открывает, ничего не сбрасывая (значок навигации, «Куда»); открытый поиск — без курсора и без списка",
-    closedLens.hidden && closedLens.mode && closedLens.nav && !closedLens.wheel && reopened.placeholder === "Куда" && !reopened.focus && !reopened.list, JSON.stringify({ closedLens, reopened }));
+  check("кнопка поиска: закрывает и открывает, ничего не сбрасывая (навигация, «Куда»), значок лупы тот же; открытый поиск — без курсора и без списка",
+    closedLens.hidden && closedLens.lens && closedLens.nav && !closedLens.wheel && reopened.placeholder === "Куда" && !reopened.focus && !reopened.list, JSON.stringify({ closedLens, reopened }));
   // «Поиск места» в барабане — обычный поиск, навигация при этом включена
   const plain = await run(`(async () => { const w = () => new Promise((r) => setTimeout(r, 400));
-    for (let k = 0; k < 3 && document.querySelector(".wheel-content").classList.contains("closed"); k++) { document.querySelector(".search-toggle").click(); await w(); }
+    for (let k = 0; k < 3 && document.querySelector(".wheel-content").classList.contains("closed"); k++) { document.querySelector(".content-toggle").click(); await w(); }
     document.querySelector('.wheel-content .layers-circle[data-key="search"]').click();
     for (let k = 0; k < 15 && document.querySelector(".search-box input").placeholder !== "Поиск"; k++) await w();
     const lupa = () => document.querySelector('.wheel-content .layers-circle[data-key="search"]');
@@ -869,9 +874,9 @@ try {
   const closePlayerDrum = `(async () => { if (!document.querySelector(".wheel-player").classList.contains("closed")) document.querySelector(".player-toggle").click();
     await new Promise((r) => setTimeout(r, 300)); return true; })()`;
   const openLayers = (key) => key.startsWith("content/") ? `(async () => {
-    // лупа открывает поиск с барабаном разделов, а при открытом поиске — закрывает (Грегори 2026-11-04)
+    // барабан разделов — его кнопкой
     for (let t = 0; t < 3 && document.querySelector(".wheel-content").classList.contains("closed"); t++) {
-      document.querySelector(".search-toggle").click();
+      document.querySelector(".content-toggle").click();
       await new Promise((r) => setTimeout(r, 400));
     }
     [...document.querySelectorAll(".wheel-content .layers-circle")].find((b) => b.dataset.key === ${JSON.stringify(key)}).click();
@@ -896,7 +901,7 @@ try {
   // выйти из раздела — крестиком его окна (кнопка справа вверху теперь ничего не сбрасывает), потом закрыть поиск
   const exitMode = `(async () => { document.querySelector(".panel-left:not([hidden]) .panel-head .panel-btn[title=Закрыть]")?.click();
     await new Promise((r) => setTimeout(r, 200));
-    for (let k = 0; k < 3 && (!document.body.classList.contains("search-hidden") || !document.querySelector(".wheel-content").classList.contains("closed")); k++) document.querySelector(".search-toggle").click(); return true; })()`;
+    if (!document.body.classList.contains("search-hidden")) document.querySelector(".search-toggle").click(); if (!document.querySelector(".wheel-content").classList.contains("closed")) document.querySelector(".content-toggle").click(); return true; })()`;
   // открыть строку поиска (при первом запуске её нет) — лупой справа вверху
   const openSearch = `(async () => { for (let k = 0; k < 3 && document.body.classList.contains("search-hidden"); k++) { document.querySelector(".search-toggle").click(); await new Promise((r) => setTimeout(r, 300)); } return true; })()`;
   // кнопка в столбике слоёв или строка списка в панели раздела — по названию
@@ -1423,45 +1428,48 @@ try {
   // компьютер: места барабанов постоянные (Грегори 2026-11-22: «прыгают на освободившееся место») — в окне 800
   // три барабана делят высоту поровну, по 3 кнопки; проверки ниже считают кнопки — окно повыше, все три по своим кнопкам
   if (!PHONE) { await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 1150, deviceScaleFactor: 1, mobile: false }); await sleep(800); }
-  // лупа: закрыто — поиск и барабан разделов (на кнопке лупа, она одна — в строке поиска не дублируется), ещё раз —
-  // свернуть то и другое (на кнопке логотип). Открыт один барабан (Грегори 2026-11-22, «тающие карусели»): разделы —
-  // под лупой, остальные — слева от своей кнопки, она в его середине (как в Volt, 2026-12-27), кнопки ниже сдвигаются;
-  // нажали кнопку другого — открытый сворачивается
-  const lens = await run(`(async () => { const wait = () => new Promise((r) => setTimeout(r, 700));
-    const L = document.querySelector(".search-toggle"), P = document.querySelector(".places-toggle"), A = document.querySelector(".wheel-toggle");
+  // лупа — только строка поиска, значок тот же; разделы — своей кнопкой (логотип), как остальные (Грегори 2026-12-27).
+  // Открыт один барабан (Грегори 2026-11-22, «тающие карусели»): слева от своей кнопки, она в его середине (как в
+  // Volt), кнопки ниже сдвигаются; нажали кнопку другого — открытый сворачивается; закрыли — гаснет, потом кнопки
+  // съезжаются. Кнопки барабана прозрачные, у кнопок со своей каруселью — круглая подложка с тенью
+  const lens = await run(`(async () => { const wait = (t = 700) => new Promise((r) => setTimeout(r, t));
+    const L = document.querySelector(".search-toggle"), C = document.querySelector(".content-toggle"), P = document.querySelector(".places-toggle"), A = document.querySelector(".wheel-toggle");
+    const icon = L.innerHTML;
     const st = () => ({ layers: !document.querySelector(".wheel-layers").classList.contains("closed"), places: !document.querySelector(".wheel-places").classList.contains("closed"),
       content: !document.querySelector(".wheel-content").classList.contains("closed"),
-      search: getComputedStyle(document.querySelector(".search")).display !== "none", logo: !!L.querySelector("svg path")?.getAttribute("d").startsWith("M15.5 14"), drop: L.classList.contains("drop"),
+      search: getComputedStyle(document.querySelector(".search")).display !== "none", icon: L.innerHTML === icon,
       shift: [P, A].map((b) => Math.round(new DOMMatrix(getComputedStyle(b).transform).f)) });
-    // под кнопкой: верх барабана — ниже её на промежуток
-    const under = (n, b) => Math.abs(parseFloat(document.querySelector(".wheel-" + n).style.top) - (b.offsetTop + b.offsetHeight) - 10) <= 1;
     // слева от кнопки, кнопка — вровень с серединой барабана (там его центральная кнопка)
     const beside = (n, b) => { const w = document.querySelector(".wheel-" + n), q = b.getBoundingClientRect(), mid = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
       const circles = [...w.querySelectorAll(".wheel-cell:not([hidden]) .layers-circle")], c = circles.sort((x, y) => Math.abs(mid(x) - mid(b)) - Math.abs(mid(y) - mid(b)))[0];
       const ok = circles.every((x) => x.getBoundingClientRect().right <= q.left) && Math.abs(mid(c) - mid(b)) <= 2; window.__beside = [Math.max(...circles.map((x) => Math.round(x.getBoundingClientRect().right))), Math.round(q.left), Math.round(mid(c)), Math.round(mid(b))].join(); return ok; };
-    for (let k = 0; k < 3 && (!document.body.classList.contains("search-hidden") || st().content); k++) { L.click(); await wait(); }
-    for (const t of document.querySelectorAll(".wheel-toggle.open, .places-toggle.open")) { t.click(); await wait(); }
+    // прозрачные кнопки и подложки групп
+    const look = (n) => [...document.querySelectorAll(".wheel-" + n + " .wheel-cell:not([hidden]) .layers-circle")].map((c) => { const s = getComputedStyle(c);
+      return c.classList.contains("group") ? (s.boxShadow !== "none" && s.backgroundColor !== "rgba(0, 0, 0, 0)" ? "g" : "G?") : (s.backgroundColor === "rgba(0, 0, 0, 0)" && s.boxShadow === "none" ? "t" : "T?"); }).join("");
+    if (!document.body.classList.contains("search-hidden")) { L.click(); await wait(); }
+    for (const t of document.querySelectorAll(".content-toggle.open, .wheel-toggle.open, .places-toggle.open")) { t.click(); await wait(1200); }
     const s0 = st();
-    L.click(); await wait(); const s1 = { ...st(), under: under("content", L) };
+    C.click(); await wait(); const s1 = { ...st(), under: beside("content", C), look: look("content") };
     const keys = [...document.querySelectorAll(".wheel-content .wheel-cell:not([hidden]) .layers-circle")].map((c) => c.ariaLabel).sort();
-    const h = Math.round(document.querySelector(".wheel-content").getBoundingClientRect().height);
-    // «Места» — разделы свернулись, строка поиска осталась; «Слои» ниже сдвинуты
-    P.click(); await wait(); const s2 = { ...st(), under: beside("places", P) };
+    // «Места» — разделы свернулись; «Слои» ниже сдвинуты
+    P.click(); await wait(); const s2 = { ...st(), under: beside("places", P), look: look("places") };
     A.click(); await wait(); const s3 = { ...st(), under: beside("layers", A) };
-    A.click(); await wait(); const s4 = st();
-    // лупа: строка открыта, барабан нет — открыть барабан; ещё раз — свернуть всё
+    // закрыли: пока гаснет — кнопки на месте, потом съезжаются
+    A.click(); await wait(150); const held = st().shift[1]; await wait(1100); const s4 = { ...st(), held };
+    // лупа: строка поиска, барабанов не открывает; ещё раз — спрятать
     L.click(); await wait(); const s5 = st();
     L.click(); await wait(); const s6 = st();
     const lr = L.getBoundingClientRect();
-    return { s0, s1, h, s2, s3, s4, s5, s6, keys, beside: window.__beside, corner: innerWidth - lr.right >= 18 && innerWidth - lr.right <= 24 && lr.top < 20 }; })()`);
-  check("барабаны: открыт один; разделы под лупой, остальные слева от кнопки, она в середине; кнопки ниже сдвинуты; другая кнопка сворачивает открытый; лупа — поиск и разделы",
-    !lens.s0.search && !lens.s0.content && lens.s0.drop && !lens.s0.logo && lens.s1.content && lens.s1.search && lens.s1.logo && lens.s1.under
-    && lens.s1.shift.every((y) => y === lens.h + 10)
-    && lens.s2.places && !lens.s2.content && lens.s2.search && lens.s2.under && lens.s2.shift[0] > 0 && lens.s2.shift[1] >= lens.s2.shift[0]
+    return { s0, s1, s2, s3, s4, s5, s6, keys, beside: window.__beside, corner: innerWidth - lr.right >= 18 && innerWidth - lr.right <= 24 && lr.top < 20 }; })()`);
+  check("барабаны: открыт один, слева от кнопки, она в середине; кнопки ниже сдвинуты; другая кнопка сворачивает открытый; закрыли — гаснет, потом кнопки съезжаются; лупа — только поиск, значок тот же",
+    !lens.s0.search && !lens.s0.content && lens.s1.content && !lens.s1.search && lens.s1.under && lens.s1.shift[0] > 0 && lens.s1.shift[0] === lens.s1.shift[1]
+    && lens.s2.places && !lens.s2.content && lens.s2.under && lens.s2.shift[0] > 0 && lens.s2.shift[1] >= lens.s2.shift[0]
     && lens.s3.layers && !lens.s3.places && lens.s3.under && lens.s3.shift[0] === 0 && lens.s3.shift[1] > 0
-    && !lens.s4.layers && !lens.s4.places && lens.s4.search && lens.s4.shift.join() === "0,0"
-    && lens.s5.content && lens.s5.search && !lens.s6.content && !lens.s6.search && lens.s6.drop
+    && !lens.s4.layers && !lens.s4.places && lens.s4.held === lens.s3.shift[1] && lens.s4.shift.join() === "0,0"
+    && lens.s5.search && !lens.s5.content && !lens.s5.places && !lens.s5.layers && lens.s5.icon && !lens.s6.search && lens.s6.icon
     && JSON.stringify(lens.keys) === JSON.stringify(["Мои альбомы", "Мои споты", "Мои треки", "Настройки", "Поиск", "Трек", "Экскурсии", "Языки"]) && lens.corner, JSON.stringify(lens));
+  check("барабаны: кнопки прозрачные, у кнопок со своей каруселью — круглая подложка с тенью",
+    /^[tg]+$/.test(lens.s1.look + lens.s2.look) && (lens.s1.look + lens.s2.look).includes("t") && (lens.s1.look + lens.s2.look).includes("g"), JSON.stringify([lens.s1.look, lens.s2.look]));
   await run(`(async () => { document.querySelector(".wheel-toggle").click(); await new Promise((r) => setTimeout(r, 450)); return true; })()`);
   await shot("95c-drum");
   // барабан: в центре промежутки между кнопками больше, к краям меньше, крайние темнее; колёсико
@@ -1476,10 +1484,13 @@ try {
   // центральная — та, что сверху (барабан прижат к треугольнику, его центр — не середина полосы)
   const centerKey = `[...document.querySelectorAll(".wheel-layers .wheel-cell")].filter((c) => !c.hidden).sort((a, b) => b.style.zIndex - a.style.zIndex)[0].querySelector(".layers-circle").dataset.key`;
   const before = await run(centerKey);
+  const subOpen = await run(`(async () => { const g = document.querySelector(".wheel-layers .wheel-cell:not([hidden]) .layers-circle.group"); g?.click(); await new Promise((r) => setTimeout(r, 600));
+    return !!g && !!document.querySelector(".layers-sub.carousel:not([hidden]):not(.melting)"); })()`);
   await run(`document.querySelector(".wheel-layers").dispatchEvent(new WheelEvent("wheel", { deltaY: 200, bubbles: true, cancelable: true })); true`);
   await sleep(1200);
-  const after = await run(centerKey);
+  const after = await run(centerKey), subAfter = await run(`!!document.querySelector(".layers-sub.carousel:not([hidden]):not(.melting)")`);
   check("колесо: колёсико мыши крутит барабан", before !== after, `${before} → ${after}`);
+  check("колесо: крутят барабан — его карусель закрывается", subOpen && !subAfter, JSON.stringify({ subOpen, subAfter }));
   // постоянные подписи с номерами — слева от каждой кнопки, вровень с ней (Грегори 2026-11-21)
   const wl = await run(`[...document.querySelectorAll(".wheel-layers .wheel-cell:not([hidden])")].slice(0, 4).map((cell) => { const l = cell.querySelector(".wheel-label"), c = cell.querySelector(".layers-circle");
     const a = l.getBoundingClientRect(), b = c.getBoundingClientRect(); return { num: l.dataset.num, text: l.textContent, left: a.right <= b.left, level: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 1, title: c.ariaLabel.startsWith(l.textContent) }; })`);
@@ -1507,12 +1518,15 @@ try {
     return { during, after: document.body.classList.contains("labels-live"), opacity: getComputedStyle(document.querySelector(".wheel-layers .wheel-label")).opacity }; })()`);
   // подпись любой кнопки — сразу при наведении мыши, ушла — гаснет (Грегори 2026-11-22: «универсальное решение»)
   if (!PHONE) {
+    // барабан слоёв закрыть — его кнопки слева от кнопки «Мест» уводят подпись вниз; потом снова открыть
+    await run(`document.querySelector(".wheel-toggle").click(); true`); await sleep(1200);
     const lb = await run(`(() => { const b = document.querySelector(".places-toggle").getBoundingClientRect(); return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)]; })()`);
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: lb[0], y: lb[1] }); await sleep(400);
     const tip = await run(`(() => { const t = document.querySelector(".hover-tip.on"), b = document.querySelector(".places-toggle"); return { text: t?.textContent || "", left: !!t && t.getBoundingClientRect().right <= b.getBoundingClientRect().left, title: b.hasAttribute("title") }; })()`);
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 300, y: 400 }); await sleep(500);
     tip.after = await run(`({ tip: !!document.querySelector(".hover-tip"), title: !!document.querySelector(".places-toggle").getAttribute("title") })`);
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 750, y: 450 }); // мышь — на пустую карту: title кнопок на месте
+    await run(`document.querySelector(".wheel-toggle").click(); true`); await sleep(700);
     check("кнопки: подпись — сразу при наведении мыши, слева от кнопки справа; ушла — гаснет, title на месте",
       !!tip.text && tip.left && !tip.title && !tip.after.tip && tip.after.title, JSON.stringify(tip));
   }
@@ -1659,11 +1673,15 @@ try {
   await sleep(300);
   const melt = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), A = document.querySelector(".wheel-toggle"), P = document.querySelector(".places-toggle");
     const w = document.querySelector(".wheel-places"), sub = () => document.querySelector(".sub-places");
-    for (const t of document.querySelectorAll(".wheel-toggle.open, .places-toggle.open")) t.click();
-    await wait(400);
+    let r0;
+    for (const t of document.querySelectorAll(".content-toggle.open, .wheel-toggle.open, .places-toggle.open")) t.click();
+    // окно раздела слева (на телефоне — во всю ширину) — над затенением; спрятать вместе со строкой поиска
+    if (!document.body.classList.contains("search-hidden")) document.querySelector(".search-toggle").click();
+    await wait(800);
+    r0 = document.elementFromPoint(300, 450)?.className;
     window.__holdDrums = false;
     P.click(); await wait(300);
-    const r = { shift: A.style.transform };
+    const r = { shift: A.style.transform, under: r0 };
     const veil = document.querySelector(".wheel-veil"), pb = (e) => e.getBoundingClientRect();
     // барабан слева от кнопки, кнопка — в его середине; карта затенена и не нажимается
     r.left = [...w.querySelectorAll(".wheel-cell:not([hidden]) .layers-circle")].every((c) => pb(c).right <= pb(P).left) && Math.abs((pb(P).top + pb(P).bottom) / 2 - (pb(w).top + w.offsetHeight / 2)) < 60;
@@ -1706,9 +1724,11 @@ try {
     return { out, above: r.bottom <= scale.top + 4 && Math.abs(r.left - scale.left) < 2 }; })()`);
   check("«Город · Страна» над шкалой: центр Таллина — «Таллин · Эстония» и на 11, и вблизи",
     caption.out.every((t) => t === "Таллин · Эстония") && caption.above, JSON.stringify(caption));
-  await run(`(async () => { const L = document.querySelector(".search-toggle"); for (let k = 0; k < 2 && document.querySelector(".wheel-content").classList.contains("closed"); k++) { L.click(); await new Promise((r) => setTimeout(r, 400)); } return true; })()`);
+  await run(`(async () => { const L = document.querySelector(".content-toggle"); for (let k = 0; k < 2 && document.querySelector(".wheel-content").classList.contains("closed"); k++) { L.click(); await new Promise((r) => setTimeout(r, 400)); } return true; })()`);
   await tap("settings");
-  check("настройки — шестерёнкой в барабане разделов, барабан остаётся открытым", await run(`!document.querySelector(".wheel-content").classList.contains("closed") && !document.querySelector('[data-panel="settings"]').hidden && getComputedStyle(document.querySelector('[data-panel="settings"]')).display !== "none"`));
+  const gear = await run(`({ drum: !document.querySelector(".wheel-content").classList.contains("closed"), hidden: document.querySelector('[data-panel="settings"]').hidden,
+    display: getComputedStyle(document.querySelector('[data-panel="settings"]')).display })`);
+  check("настройки — шестерёнкой в барабане разделов, барабан остаётся открытым", gear.drum && !gear.hidden && gear.display !== "none", JSON.stringify(gear));
   await shot("96-panel-settings");
   // «Поделиться» — первой строкой, ссылка на сайт программы
   const share = await run(`(async () => { const b = document.querySelector(".panel:not([hidden]) .panel-body > :first-child");
@@ -1732,15 +1752,16 @@ try {
   await run(openSearch);
   const lay = await run(`(() => { const mid = (el) => { const r = el.getBoundingClientRect(); return Math.round(r.top + r.height / 2); };
     const gear = document.querySelector(".compass-btn");
-    const w = document.querySelector(".wheel:not(.closed)"), tg = { content: ".search-toggle", places: ".places-toggle", layers: ".wheel-toggle" }[w?.className.match(/wheel-([a-z]+)/)?.[1]];
+    const w = document.querySelector(".wheel:not(.closed)"), tg = { content: ".content-toggle", places: ".places-toggle", layers: ".wheel-toggle" }[w?.className.match(/wheel-([a-z]+)/)?.[1]];
     const sb = document.querySelector(".search-box").getBoundingClientRect();
     return { gear: mid(gear), info: mid(document.querySelector(".maplibregl-ctrl-attrib-button")), scale: mid(document.querySelector(".maplibregl-ctrl-scale")),
       logo: (() => { const L = document.querySelector(".search-toggle.open:not(.idle)"), i = L?.querySelector("svg"); if (!i) return false; const a = i.getBoundingClientRect(), b = L.getBoundingClientRect();
         return a.width >= b.width - 10 && Math.abs((a.left + a.right) / 2 - (b.left + b.right) / 2) <= 1; })(),
-      wheelTop: w && Math.round(parseFloat(w.style.top)), toggleBottom: tg && (() => { const b = document.querySelector(tg); return b.offsetTop + b.offsetHeight; })(), phone: innerWidth <= 600 }; })()`);
+      wheelMid: w && (() => { const c = [...w.querySelectorAll(".wheel-cell:not([hidden])")].sort((a, b) => b.style.zIndex - a.style.zIndex)[0].querySelector(".layers-circle"); return mid(c); })(),
+      toggleMid: tg && mid(document.querySelector(tg)), phone: innerWidth <= 600 }; })()`);
   check("раскладка: ⓘ и шкала в линию с нижней кнопкой слева (компас)", Math.abs(lay.info - lay.gear) <= 2 && Math.abs(lay.scale - lay.gear) <= 2, JSON.stringify(lay));
   check("раскладка: открыт поиск — на кнопке справа вверху лупа, крупно и по центру", lay.logo);
-  check("раскладка: верх открытого барабана — под его кнопкой", !!lay.wheelTop && Math.abs(lay.wheelTop - lay.toggleBottom - 10) <= 1, JSON.stringify(lay));
+  check("раскладка: кнопка открытого барабана — вровень с его центральной кнопкой", !!lay.wheelMid && Math.abs(lay.wheelMid - lay.toggleMid) <= 2, JSON.stringify(lay));
   } // конец «core/ui»
 } catch (err) {
   errors.push("проверка прервалась: " + err.message);

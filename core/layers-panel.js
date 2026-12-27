@@ -35,7 +35,6 @@
 // барабан уступает место, и наоборот
 import { closeOpen, homeList, isOpen as panelOpen, close as closePanel } from "./panel.js";
 import { GEAR_ICON } from "./settings-panel.js";
-import { ARROW as ROUTE_ARROW } from "./route.js";
 import { backable } from "./back.js";
 import { modules, toggle, available, allowed, onRegister, MODULES, isMobile } from "./modules.js";
 import { on, emit, current } from "./events.js";
@@ -222,11 +221,12 @@ export function initLayersPanel(ctx) {
 
   // ---------- какой барабан открыт: "content", "places", "layers" или ни один ----------
   // Грегори, 2026-11-02 («минимализм»): при первом запуске нет ни барабанов, ни строки поиска.
-  // Лупа справа вверху: щелчок — строка поиска и барабан разделов, а на месте лупы — логотип (лупа уходит в строку
-  // поиска: двух луп быть не должно); выбран раздел — вместо логотипа его значок; второй щелчок — закрыть всё
+  // Лупа справа вверху — только строка поиска, значок не меняется; под ней — кнопка разделов (логотип), как
+  // остальные кнопки барабанов (Грегори 2026-12-27)
   const arrowBtn = Object.assign(document.createElement("button"), { className: "btn glass wheel-toggle", innerHTML: ARROW });
   const placesBtn = Object.assign(document.createElement("button"), { className: "btn glass places-toggle", innerHTML: GROUPS.find((g) => g.id === PLACES).icon });
-  const lensBtn = Object.assign(document.createElement("button"), { className: "btn glass search-toggle" });
+  const lensBtn = Object.assign(document.createElement("button"), { className: "btn glass search-toggle", innerHTML: LUPA });
+  const sectionsBtn = Object.assign(document.createElement("button"), { className: "btn glass content-toggle", innerHTML: LOGO });
   const playerBtn = playerButton(); // четвёртая — плееры, под кнопками барабанов
   const weatherBtn = Object.assign(document.createElement("button"), { className: "btn glass weather-toggle", innerHTML: GROUPS.find((g) => g.id === "weather").icon });
   // тающие карусели (Грегори 2026-11-22): открыт один барабан — он выезжает из своей кнопки вниз и сдвигает кнопки
@@ -234,8 +234,10 @@ export function initLayersPanel(ctx) {
   // (карусель растворяется, справа возвращается предыдущая), и так каждые 2 с, пока не растает сам барабан; тогда
   // кнопки поднимаются на свои места
   const BANDS = ["content", "places", "layers", "player", "weather"]; // кнопки сверху вниз
-  const btnOf = { content: lensBtn, places: placesBtn, layers: arrowBtn, player: playerBtn, weather: weatherBtn };
+  const btnOf = { content: sectionsBtn, places: placesBtn, layers: arrowBtn, player: playerBtn, weather: weatherBtn };
   let openName = null;
+  // закрываемый барабан: пока гаснет (0,34 с, .wheel.closed), кнопки стоят; погас — съезжаются (как в Volt)
+  let closing = null, closingTimer = 0;
   let placeStrip = () => {}; // полоса справа — ставится ниже, у столбика барабанов
   const drumOf = (n) => drums.find((d) => d.name === n);
   let searchOn = false, mode = null, routeNow = null;
@@ -251,6 +253,7 @@ export function initLayersPanel(ctx) {
   };
   const paint = () => {
     litSearch();
+    paintToggle(sectionsBtn, "content", "Разделы");
     paintToggle(arrowBtn, "layers", "Слои карты");
     paintToggle(placesBtn, "places", "Места");
     paintToggle(weatherBtn, "weather", "Погода");
@@ -259,33 +262,14 @@ export function initLayersPanel(ctx) {
     paintToggle(playerBtn, "player", "Плееры");
     if (playerPlaying() || music?.isOpen()) playerBtn.classList.add("open");
     if (song && openName !== "player") playerBtn.title = `Плееры — играет: ${song}`;
-    // кнопка — ещё и индикатор режима строки поиска (Грегори 2026-11-04): режим есть — его значок, даже
-    // при закрытом поиске (навигация включена — значок навигации)
-    // поиск открыт — значок на цветном фоне; закрыт — сам значок цвета раздела на прозрачном (Грегори
-    // 2026-11-05: «только цветной значок в пустом окне карты»); без раздела — логотип
-    lensBtn.classList.toggle("idle", !searchOn);
-    // есть цель пути — на кнопке крутящаяся стрелка к ней (Грегори 2026-11-06), цвета навигации
-    const target = routeNow?.target;
-    // стрелка — красная на белом (как была в карточке); режим — значок на цвете раздела; лупа — на белом
-    const tone = target ? null : mode?.tone;
-    lensBtn.style.background = tone && searchOn ? `var(--tone-${tone})` : "";
-    lensBtn.style.color = tone && !searchOn ? `var(--tone-${tone})` : "";
-    lensBtn.classList.toggle("mode", !!mode && !target);
-    lensBtn.classList.toggle("open", !mode || !!target);
-    // логотип — пока не открыты ни поиск, ни барабан разделов и нет режима (Грегори 2026-11-09: «если ни один
-    // барабан не активен — лого»; открыт только барабан слоёв — тоже лого: нажатие откроет поиск)
-    const logo = !mode && !target && !searchOn && openName !== "content";
-    lensBtn.classList.toggle("drop", logo);
-    lensBtn.innerHTML = target ? `<span class="search-card-arrow" style="transform: rotate(${routeNow.me ? routeNow.arrow || 0 : 0}deg)">${ROUTE_ARROW}</span>`
-      : mode ? mode.icon : logo ? LOGO : LUPA;
-    // включён раздел — его название (Грегори 2026-11-26: «на кнопке Поиск и разделы пиши подпись выбранного раздела»)
-    lensBtn.title = mode && !target ? (openName === "content" ? `${mode.title} — свернуть разделы` : mode.title)
-      : openName === "content" ? "Свернуть поиск и разделы" : "Поиск и разделы";
+    // лупа — открыта строка поиска: белая, как кнопка открытого барабана
+    lensBtn.classList.toggle("open", searchOn);
+    lensBtn.title = searchOn ? "Спрятать поиск" : "Поиск";
   };
   // открытый поиск — шаг для «Назад» телефона
   let searchBack = null;
   const setSearch = (search) => {
-    if (search && !searchOn) searchBack = backable(() => { searchBack = null; setSearch(false); setDrum("content", false); });
+    if (search && !searchOn) searchBack = backable(() => { searchBack = null; setSearch(false); });
     if (!search && searchBack) { const d = searchBack; searchBack = null; d(); }
     searchOn = search;
     document.body.classList.toggle("search-hidden", !searchOn);
@@ -298,31 +282,38 @@ export function initLayersPanel(ctx) {
     if (open) {
       if (openName && openName !== name) drumOf(openName).setOpen(false);
       openName = name;
+      clearTimeout(closingTimer);
+      closing = null;
       closeOpen("right");
-    } else if (openName === name) openName = null;
-    if (!openName) { picking = false; threadsUntil = performance.now() + 400; }
+    } else if (openName === name) {
+      openName = null;
+      closing = name;
+      clearTimeout(closingTimer);
+      closingTimer = setTimeout(() => { closing = null; arrange(); }, 340);
+    }
+    if (!openName) { picking = false; threadsUntil = performance.now() + 1000; }
     drumOf(name).setOpen(open);
     arrange();
     melt();
   };
   // открытый барабан — слева от своей кнопки, высотой по своим кнопкам (не помещаются — до низа экрана); кнопка
   // встаёт в его середину, кнопки ниже сдвинуты (как в Volt, Грегори 2026-12-27: «сдвиг выбранной кнопки в центр
-  // карусели и нити к каждой кнопке»). Разделы — под строкой поиска (она слева от лупы), лупа на месте
+  // карусели и нити к каждой кнопке»)
   function arrange() {
     const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--gap")) || 10;
     let shift = 0;
+    const lay = openName || closing;
     BANDS.forEach((n, i) => {
       const b = btnOf[n];
-      if (n !== openName) { b.style.transform = shift ? `translateY(${shift}px)` : ""; return; }
+      if (n !== lay) { b.style.transform = shift ? `translateY(${shift}px)` : ""; return; }
       // offsetTop — место кнопки без сдвига
-      const B = b.offsetHeight, under = n === "content", below = BANDS.length - 1 - i;
-      const top = b.offsetTop + (under ? B + gap : 0);
+      const B = b.offsetHeight, below = BANDS.length - 1 - i, top = b.offsetTop;
       const room = innerHeight - top - below * (B + gap) - gap;
       const d = drumOf(n), h = Math.round(Math.max(BTN + 2 * gap, Math.min(d.need(), room)));
       d.place(top, h);
-      const mid = under ? 0 : Math.round(d.middle() - b.offsetTop - B / 2);
+      const mid = Math.round(d.middle() - top - B / 2);
       b.style.transform = mid ? `translateY(${mid}px)` : "";
-      shift = under ? h + gap : Math.max(mid, h - B);
+      shift = Math.max(mid, h - B);
     });
     for (const d of drums) d.relayout();
     veil.classList.toggle("on", !!openName && !window.__holdDrums);
@@ -331,20 +322,19 @@ export function initLayersPanel(ctx) {
     followThreads();
   }
   const toggleDrum = (name) => setDrum(name, openName !== name);
+  sectionsBtn.addEventListener("click", () => toggleDrum("content"));
   arrowBtn.addEventListener("click", () => toggleDrum("layers"));
   placesBtn.addEventListener("click", () => toggleDrum("places"));
   playerBtn.addEventListener("click", () => toggleDrum("player"));
   weatherBtn.addEventListener("click", () => toggleDrum("weather"));
-  // лупа: барабан разделов закрыт — поиск и разделы; открыт — свернуть и то, и другое
-  lensBtn.addEventListener("click", () => {
-    if (openName === "content") { setSearch(false); setDrum("content", false); } else { setSearch(true); setDrum("content", true); }
-  });
+  // лупа — открыть или спрятать строку поиска; барабанов не трогает
+  lensBtn.addEventListener("click", () => setSearch(!searchOn));
   addEventListener("resize", () => arrange());
   on("search-mode", (m) => { mode = m; paint(); });
-  // раздел живёт в самой строке поиска (навигация) — строка нужна
-  // «Закрыть» в шапке истории поиска — как лупа: поиск и разделы свернуть
-  on("search-hide", () => { setSearch(false); setDrum("content", false); }, { replay: false });
-  on("search-show", () => { setSearch(true); if (!openName) setDrum("content", true); }, { replay: false });
+  // разделу нужна строка поиска (навигация, окно раздела открыли не из барабана) — открыть; «Закрыть» в шапке
+  // истории поиска — как лупа: спрятать
+  on("search-hide", () => setSearch(false), { replay: false });
+  on("search-show", () => setSearch(true), { replay: false });
 
   // ---------- таяние ----------
   // новый барабан или карусель — подписи видны 2 с (Грегори 2026-11-22: «с подписью кнопок на 2 с»)
@@ -390,7 +380,7 @@ export function initLayersPanel(ctx) {
   threads.classList.add("wheel-threads");
   document.body.append(threads);
   let threadsUntil = 0, threadFrame = 0;
-  const drawThreads = () => { threads.innerHTML = openName ? drumOf(openName).threads(btnOf[openName]) : ""; };
+  const drawThreads = () => { const n = openName || closing; threads.innerHTML = n ? drumOf(n).threads(btnOf[n]) : ""; };
   // пока барабан открыт — каждый кадр (кнопки крутятся и едут), закрыли — до конца угасания
   function followThreads() {
     if (threadFrame) return;
@@ -431,10 +421,10 @@ export function initLayersPanel(ctx) {
     const centerY = () => Math.min(drum.clientHeight / 2, R.geom().radius + BTN / 2 + 4);
     const R = rotor(drum, wheel, {
       centerY, shown: () => isOpen,
-      onStart: () => { hideTip(); spinning(true); },
+      onStart: () => { hideTip(); spinning(true); if (stack.length) { closeFrom(0); arrange(); } },
       onSettle: () => { showTip(); spinning(false); },
-      // на телефоне смахнуть вправо — спрятать барабан (кроме разделов: они с поиском)
-      onSwipe: name === "content" ? null : () => setDrum(name, false),
+      // на телефоне смахнуть вправо — спрятать барабан
+      onSwipe: () => setDrum(name, false),
     });
 
     // ---------- карусели — на месте барабана ----------
@@ -453,7 +443,8 @@ export function initLayersPanel(ctx) {
       L.R = rotor(el, el, {
         shown: () => !el.hidden,
         centerY: () => Math.min(el.clientHeight / 2, L.R.geom().radius + BTN / 2 + 4),
-        onStart: () => spinning(true),
+        // крутят карусель — следующие за ней закрываются
+        onStart: () => { spinning(true); if (stack.length > k + 1) { closeFrom(k + 1); arrange(); } },
         onSettle: () => spinning(false),
         onSwipe: () => back(),
       });
@@ -503,6 +494,8 @@ export function initLayersPanel(ctx) {
           else pick();
         } });
         b.dataset.key = spec.key;
+        // ведёт в следующую карусель — круглая подложка с тенью
+        b.classList.toggle("group", !!spec.related?.()?.length);
         // нажатие по кнопке не в центре — докрутить её в центр, действие — сразу (как у барабана)
         b.addEventListener("click", () => { if (!L.R.atCenter(j)) L.R.spinTo(j, () => {}); });
         return b;
@@ -578,6 +571,8 @@ export function initLayersPanel(ctx) {
         const chosen = e.module?.menu.label();
         if (chosen && chosen !== e.title) c.ariaLabel = `${e.title}: ${chosen}`;
         c.dataset.key = e.key;
+        // кнопки на прозрачном, у тех, что открывают карусель, — круглая подложка с тенью (как в Volt, Грегори 2026-12-27)
+        c.classList.toggle("group", !e.solo && !e.content);
         c.addEventListener("mouseenter", () => list[R.centerIndex()]?.c === c && R.settled() && showTip());
         const anyOn = !!e.solo?.active || !!e.module?.active || e.plain.some((m) => m.active) || !!e.content?.column.isOpen() || (e.key === "content/navigation" && !!routeNow?.target);
         c.classList.toggle("on", anyOn);
@@ -618,6 +613,9 @@ export function initLayersPanel(ctx) {
               if (!searchOn) { setSearch(true); if (folded) emit("panel-fold-request", { fold: false }); } else emit("panel-fold-request", { fold: !folded });
               return;
             }
+            // окно раздела живёт под строкой поиска — спрятана лупой, показать (Грегори 2026-12-27: «окно поиска
+            // отвечает запросам разделов»)
+            if (!searchOn) setSearch(true);
             openHome(e.content);
           };
           // не в центре — докрутить и выполнить сразу, не дожидаясь конца прокрутки (пока карта летит, кадры
@@ -652,9 +650,10 @@ export function initLayersPanel(ctx) {
           L.el.style.bottom = `${innerHeight - t - lh}px`;
         });
       },
-      // нити: от кнопки барабана (from) к его кнопкам, от выбранной кнопки — к кнопкам её карусели
+      // нити: от кнопки барабана (from) к его кнопкам, от выбранной кнопки — к кнопкам её карусели; к кнопке на
+      // подложке — до её края, иначе изгиб S прячется под подложкой
       threads: (from) => {
-        if (!isOpen) return "";
+        if (!isOpen && !+getComputedStyle(wheel).opacity) return "";
         let out = "";
         const branch = (o, el, cells, sel) => {
           if (!o) return;
@@ -662,8 +661,8 @@ export function initLayersPanel(ctx) {
           for (const cell of cells) {
             const b = !cell.hidden && cell.querySelector(sel);
             if (!b) continue;
-            const r = b.getBoundingClientRect(), ex = r.right - 10, ey = r.top + r.height / 2, mx = (ax + ex) / 2, cs = getComputedStyle(b);
-            const tone = sel === ".layers-circle" ? cs.backgroundColor : cs.borderTopColor;
+            const r = b.getBoundingClientRect(), ex = r.right - (b.closest(".group") ? 0 : 10), ey = r.top + r.height / 2, mx = (ax + ex) / 2, cs = getComputedStyle(b);
+            const tone = sel === ".layers-circle" ? cs.color : cs.borderTopColor;
             out += `<path d="M${ax.toFixed(1)} ${ay.toFixed(1)}C${mx.toFixed(1)} ${ay.toFixed(1)} ${mx.toFixed(1)} ${ey.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" stroke="${tone}" opacity="${((+cell.style.opacity || 1) * 0.5 * fade).toFixed(2)}"/>`;
           }
         };
@@ -683,19 +682,15 @@ export function initLayersPanel(ctx) {
   const drums = [makeDrum("layers", layerEntries), makeDrum("places", placeEntries), makeDrum("content", contentEntries), makeDrum("player", playerEntries), makeDrum("weather", weatherEntries)];
   onPlayer(renderAll);
 
-  // свёрнуто ли окно раздела; цель пути — стрелка на кнопке справа вверху, кнопка навигации в барабане светится
+  // свёрнуто ли окно раздела; цель пути — кнопка навигации в барабане светится
   let folded = null;
   on("panel-fold", (f) => { folded = f; }, { replay: false });
   on("route", (r) => {
-    const same = routeNow?.target === r?.target && routeNow?.me === r?.me;
     const sameTarget = routeNow?.target === r?.target;
     routeNow = r;
-    // стрелка крутится с картой и со мной — только повернуть её, не перерисовывая кнопку
-    const a = same && lensBtn.querySelector(".search-card-arrow");
-    if (a) a.style.transform = `rotate(${r.me ? r.arrow || 0 : 0}deg)`; else paint();
     if (!sameTarget) renderAll();
   });
-  document.body.append(weatherBtn, playerBtn, arrowBtn, placesBtn, lensBtn);
+  document.body.append(weatherBtn, playerBtn, arrowBtn, placesBtn, sectionsBtn, lensBtn);
 
   // подписи и номера кнопок барабанов и каруселей — в Настройках (Грегори 2026-11-21: «пункты видимости подписей»)
   const paintLabels = () => {

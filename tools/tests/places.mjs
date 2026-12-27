@@ -265,7 +265,7 @@ export default async function ({ back, check, clickAt, closeLayers, exitMode, fa
     const fold3 = await run(`getComputedStyle(${tp}).display !== "none"`);
     await run(`atlas.route.setTarget({ lngLat: [12.33, 45.44], title: "Проба пути" }); true`);
     await sleep(200);
-    const arrow1 = await run(`({ card: !document.querySelector(".search-card").hidden, arrow: !!document.querySelector(".search-toggle .search-card-arrow") })`);
+    const arrow1 = await run(`({ card: !document.querySelector(".search-card").hidden, arrow: !document.querySelector(".search-toggle .search-card-arrow") })`);
     await tap("content/navigation");
     const arrow2 = await run(`({ card: !document.querySelector(".search-card").hidden, panel: getComputedStyle(${tp}).display !== "none" })`);
     await tap("content/tours");
@@ -372,15 +372,15 @@ export default async function ({ back, check, clickAt, closeLayers, exitMode, fa
     const ll = await run(`(async () => { const i = document.querySelector(".search-box input"); i.value = "итал"; i.dispatchEvent(new Event("input"));
       await new Promise((r) => setTimeout(r, 200)); const shown = [...document.querySelectorAll(".panel:not([hidden]) .home-row:not([hidden])")].map((b) => b.textContent);
       i.value = ""; i.dispatchEvent(new Event("input"));
-      return { mode: document.querySelector(".search-toggle").classList.contains("mode"), placeholder: i.placeholder, shown }; })()`);
-    check("языки: у списка — значок раздела на кнопке, поиск ищет язык", ll.mode && ll.placeholder === "Найти язык" && ll.shown.length === 1 && /Итальянский/.test(ll.shown[0]), JSON.stringify(ll));
+      return { mode: !document.querySelector(".search-toggle").classList.contains("mode"), placeholder: i.placeholder, shown }; })()`);
+    check("языки: у списка — поиск ищет язык, значок лупы тот же", ll.mode && ll.placeholder === "Найти язык" && ll.shown.length === 1 && /Итальянский/.test(ll.shown[0]), JSON.stringify(ll));
     await run(`${itemFor("Итальянский")}.click(); true`);
     await sleep(800);
     const pb = await run(`({ panel: !document.querySelector('[data-panel="languages"]').hidden, title: document.querySelector('[data-panel="languages"] .panel-title span').textContent,
       tabs: [...document.querySelectorAll(".pb-tab")].map((t) => t.textContent), phrases: document.querySelectorAll(".pb-phrase").length,
-      mode: document.querySelector(".search-toggle").classList.contains("mode"), placeholder: document.querySelector(".search-box input").placeholder,
+      mode: !document.querySelector(".search-toggle").classList.contains("mode"), placeholder: document.querySelector(".search-box input").placeholder,
       wheelOn: document.querySelector('.layers-circle[data-key="content/languages"]').classList.contains("on") })`);
-    check("языки: разговорник открыт в панели, в поиске — значок режима", pb.panel && pb.title === "Итальянский" && pb.phrases > 20 && pb.tabs.length >= 2
+    check("языки: разговорник открыт в панели, поиск ищет фразу", pb.panel && pb.title === "Итальянский" && pb.phrases > 20 && pb.tabs.length >= 2
       && pb.mode && pb.placeholder === "Найти фразу" && pb.wheelOn, JSON.stringify(pb));
     await shot("97-languages");
     const found = await run(`(async () => { const i = document.querySelector(".search-box input"); i.value = "спасибо"; i.dispatchEvent(new Event("input"));
