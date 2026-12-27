@@ -342,6 +342,12 @@ shut.addEventListener("click", closeForecast);
 // щелчок по столбцу таблицы в окне спота — время сюда
 on("wind-time-set", ({ at: t }) => { if (forecastOpen()) setForecastTime(t); }, { replay: false });
 on("module", ({ id }) => { if (LAYERS.some(([x]) => x === id)) paintLayers(); }, { replay: false });
+// открытая лента — на найденное место (поиск: окно места само не открывается, только булавка) и на щелчок по карте
+// (Грегори 2026-12-27: «если панель открыта кнопкой «Погода» — не сработала»)
+on("place", ({ lngLat, title, address }) => {
+  if (bar.hidden || place === keyOf(lngLat)) return;
+  openForecast(lngLat, title || address || `${(+lngLat[1]).toFixed(5)}, ${(+lngLat[0]).toFixed(5)}`, true);
+}, { replay: false });
 
 // окно погоды в точке (щелчок по узлу «Ветра»): ветер, температура, осадки, волна на выбранное время
 export function weatherView(lngLat, title) {

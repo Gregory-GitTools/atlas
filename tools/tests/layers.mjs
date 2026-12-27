@@ -248,6 +248,21 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
       b.click(); await wait(400); document.querySelector(".wx-bar-x").click(); await wait(300);
       const s3 = { bar: bar(), x: x(), open: b.classList.contains("open") };
       return { s0, s1, s2, s3, under: b.getBoundingClientRect().top > P.getBoundingClientRect().top, icon: !!b.querySelector("circle") }; })()`);
+    // лента открыта кнопкой «Погода» — поиск места строкой поиска: лента переезжает на найденное (окна места нет, только булавка)
+    const viaSearch = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), b = document.querySelector(".weather-toggle");
+      if (document.body.classList.contains("search-hidden")) { document.querySelector(".search-toggle").click(); await wait(400); }
+      b.click(); await wait(800);
+      const before = document.querySelector(".wx-bar-name").textContent, i = document.querySelector(".search-box input");
+      i.value = "Tallinn"; i.dispatchEvent(new Event("input")); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+      for (let t = 0; t < 40 && !document.querySelector(".search-results:not([hidden]) > .search-scroll > .search-item:not(.search-everywhere)"); t++) await wait(250);
+      const r = document.querySelector(".search-results > .search-scroll > .search-item:not(.search-everywhere)");
+      if (!r) return { found: false };
+      r.click();
+      for (let t = 0; t < 20 && document.querySelector(".wx-bar-name").textContent === before; t++) await wait(250);
+      const res = { found: true, before, after: document.querySelector(".wx-bar-name").textContent, input: i.value, bar: !document.querySelector(".wx-bar").hidden };
+      document.querySelector(".wx-bar-x").click(); await wait(300); return res; })()`);
+    check("погода: лента открыта кнопкой «Погода» — после поиска переезжает на найденное место, слева его название",
+      !viaSearch.found || (viaSearch.bar && viaSearch.before === "Центр карты" && viaSearch.after === viaSearch.input), JSON.stringify(viaSearch));
     check("погода: своя кнопка под плеерами — тучка с солнышком, показать и скрыть ленту прогноза (показана — с крестиком), без барабана; ветер и осадки не включаются; крестик ленты — кнопка гаснет; в шапке ленты слева место, справа «Ветер», «Осадки», крестик, «Сейчас» нет",
       wb.under && wb.icon && !wb.s0.bar && !wb.s0.x && !wb.s0.open && wb.s0.title === "Показать погоду"
       && wb.s1.bar && wb.s1.x && wb.s1.open && wb.s1.title === "Скрыть погоду" && !wb.s1.heavy && wb.s1.name === "Центр карты" && !wb.s1.drum && wb.s1.still && wb.s1.head === "wx-bar-name,weather/wind,weather/radar,wx-bar-x" && wb.s1.left && wb.s1.right && !wb.s1.now
