@@ -300,29 +300,35 @@ export function initLayersPanel(ctx) {
       openName = name;
       closeOpen("right");
     } else if (openName === name) openName = null;
+    if (!openName) { picking = false; threadsUntil = performance.now() + 400; }
     drumOf(name).setOpen(open);
     arrange();
     melt();
   };
-  // открытый барабан — под своей кнопкой, высотой по своим кнопкам (не помещаются — до низа экрана), кнопки ниже
-  // сдвинуты на его высоту; видна карусель — по её кнопкам
+  // открытый барабан — слева от своей кнопки, высотой по своим кнопкам (не помещаются — до низа экрана); кнопка
+  // встаёт в его середину, кнопки ниже сдвинуты (как в Volt, Грегори 2026-12-27: «сдвиг выбранной кнопки в центр
+  // карусели и нити к каждой кнопке»). Разделы — под строкой поиска (она слева от лупы), лупа на месте
   function arrange() {
     const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--gap")) || 10;
     let shift = 0;
     BANDS.forEach((n, i) => {
       const b = btnOf[n];
-      b.style.transform = shift ? `translateY(${shift}px)` : "";
-      if (n !== openName) return;
+      if (n !== openName) { b.style.transform = shift ? `translateY(${shift}px)` : ""; return; }
       // offsetTop — место кнопки без сдвига
-      const top = b.offsetTop + b.offsetHeight + gap, below = BANDS.length - 1 - i;
-      const room = innerHeight - top - below * (b.offsetHeight + gap) - 2 * gap - b.offsetHeight;
+      const B = b.offsetHeight, under = n === "content", below = BANDS.length - 1 - i;
+      const top = b.offsetTop + (under ? B + gap : 0);
+      const room = innerHeight - top - below * (B + gap) - gap;
       const d = drumOf(n), h = Math.round(Math.max(BTN + 2 * gap, Math.min(d.need(), room)));
       d.place(top, h);
-      shift = h + gap;
+      const mid = under ? 0 : Math.round(d.middle() - b.offsetTop - B / 2);
+      b.style.transform = mid ? `translateY(${mid}px)` : "";
+      shift = under ? h + gap : Math.max(mid, h - B);
     });
     for (const d of drums) d.relayout();
+    veil.classList.toggle("on", !!openName && !window.__holdDrums);
     placeStrip();
     paint();
+    followThreads();
   }
   const toggleDrum = (name) => setDrum(name, openName !== name);
   arrowBtn.addEventListener("click", () => toggleDrum("layers"));
@@ -345,18 +351,55 @@ export function initLayersPanel(ctx) {
   const intro = (el) => {
     el.classList.add("labels-intro");
     clearTimeout(el.introTimer);
-    el.introTimer = setTimeout(() => el.classList.remove("labels-intro"), 2000);
+    el.introTimer = setTimeout(() => el.classList.remove("labels-intro"), 1000);
   };
-  // мышь над видимым барабаном или каруселью, палец на нём или он ещё крутится — стоит; иначе через 5 с шаг назад.
-  // window.__holdDrums — для проверок: не таять
-  let meltTimer = 0, spin = false, pressed = false, hovered = null;
+  // мышь над барабаном или каруселью, палец на нём или он ещё крутится — стоит; иначе через 5 с сворачиваются все
+  // по очереди, с промежутком 1 с — успеть подхватить; выбрали (слой, раздел) — через 1 с (как в Volt, Грегори
+  // 2026-12-27). Подхватили во время сворачивания — стоит дальше. window.__holdDrums — для проверок: не таять
+  const FOLD_MS = 5000, PICK_MS = 1000, CATCH_MS = 1000, CANCEL_STEP = 220;
+  let meltTimer = 0, spin = false, pressed = false, hovered = null, picking = false, folding = [];
+  const stopFold = () => { clearTimeout(meltTimer); folding.forEach(clearTimeout); folding = []; };
   function melt() {
-    clearTimeout(meltTimer);
+    if (folding.length && (hovered || pressed || spin)) picking = false;
+    stopFold();
     const d = openName && drumOf(openName);
-    if (!d || window.__holdDrums || spin || pressed || hovered === d.top()) return;
-    meltTimer = setTimeout(() => { if (d.depth()) d.back(); else setDrum(d.name, false); }, 5000);
+    if (!d || window.__holdDrums) return;
+    if (!picking && (spin || pressed || hovered)) return;
+    meltTimer = setTimeout(() => foldAll(CATCH_MS), picking ? PICK_MS : FOLD_MS);
   }
-  const spinning = (on) => { spin = on; liveLabels(on); melt(); };
+  // карусели по одной, последним — барабан
+  function foldAll(gap) {
+    stopFold();
+    picking = false;
+    const d = openName && drumOf(openName);
+    if (!d) return;
+    const n = d.depth();
+    folding = Array.from({ length: n + 1 }, (_, i) => setTimeout(() => { if (i < n) d.back(true); else { folding = []; setDrum(d.name, false); } }, i * gap));
+  }
+  const pick = () => { picking = true; melt(); };
+  const spinning = (on) => { spin = on; if (on) picking = false; liveLabels(on); melt(); };
+
+  // пока открыт барабан, карта не активна (затенена); нажатие по ней — свернуть всё (как в Volt); для проверок
+  // (window.__holdDrums) не затеняет — они щёлкают по карте при открытых барабанах
+  const veil = Object.assign(document.createElement("div"), { className: "wheel-veil" });
+  veil.addEventListener("pointerdown", (e) => { e.preventDefault(); foldAll(CANCEL_STEP); });
+  document.body.append(veil);
+
+  // ---------- нити: S-образные, от кнопки барабана к каждой его кнопке, от выбранной кнопки — к её карусели ----------
+  const threads = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  threads.classList.add("wheel-threads");
+  document.body.append(threads);
+  let threadsUntil = 0, threadFrame = 0;
+  const drawThreads = () => { threads.innerHTML = openName ? drumOf(openName).threads(btnOf[openName]) : ""; };
+  // пока барабан открыт — каждый кадр (кнопки крутятся и едут), закрыли — до конца угасания
+  function followThreads() {
+    if (threadFrame) return;
+    const loop = () => {
+      drawThreads();
+      threadFrame = openName || performance.now() < threadsUntil ? requestAnimationFrame(loop) : 0;
+    };
+    threadFrame = requestAnimationFrame(loop);
+  }
 
   // ---------- барабан ----------
   // номер барабана: разделы — 1, места — 2, слои — 3, плееры — 4; у кнопки — номер барабана и её место, у кнопки карусели —
@@ -445,7 +488,7 @@ export function initLayersPanel(ctx) {
       arrange();
       melt();
     };
-    function back() { closeFrom(stack.length - 1); arrange(); melt(); }
+    function back(quiet = false) { closeFrom(stack.length - 1); arrange(); if (!quiet) melt(); }
     // карусель k: кнопки build(); та же кнопка, что была (и после закрытия) — карусель стоит, где стояла, другая —
     // в центре первая включённая или выбранная, иначе первая
     function fill(k, { key, prefix, build, tone }) {
@@ -457,7 +500,9 @@ export function initLayersPanel(ctx) {
           // включили кнопку со связанными — их карусель на место этой
           const next = !spec.on && spec.related?.();
           if (next?.length) push({ key: spec.key, prefix: `${prefix}.${j + 1}`, build: spec.related, tone });
+          else pick();
         } });
+        b.dataset.key = spec.key;
         // нажатие по кнопке не в центре — докрутить её в центр, действие — сразу (как у барабана)
         b.addEventListener("click", () => { if (!L.R.atCenter(j)) L.R.spinTo(j, () => {}); });
         return b;
@@ -465,6 +510,7 @@ export function initLayersPanel(ctx) {
       const cells = buttons.map((b) => { const cell = Object.assign(document.createElement("div"), { className: "wheel-cell" }); cell.append(b); return cell; });
       // выделенные кнопки — светлой заливкой цвета группы
       L.el.style.setProperty("--tone", `var(--tone-${tone})`);
+      L.el.style.setProperty("--level", k); // каждая следующая — левее на шаг значка
       clearTimeout(L.melting);
       L.melting = 0;
       L.el.classList.remove("melting");
@@ -544,6 +590,7 @@ export function initLayersPanel(ctx) {
           e.content?.column.close();
           e.module?.menu.clear?.();
           render();
+          pick();
         });
         // центральная — открыть её карусель; другая — докрутить в центр и сразу открыть
         c.addEventListener("click", (ev) => {
@@ -577,6 +624,7 @@ export function initLayersPanel(ctx) {
           // редкие, и окно открывалось с задержкой)
           if (!R.atCenter(i)) R.spinTo(i, () => {}); // пустое «по приезде» — без подписи
           act();
+          if (e.solo || e.content) pick();
         });
         return { e, cell, c, x };
       });
@@ -590,9 +638,44 @@ export function initLayersPanel(ctx) {
     };
     return {
       name, setOpen, render, wheel, top, back, depth: () => stack.length,
-      need: () => (stack.length ? levels[stack.length - 1].R : R).need(),
-      // место видимого — барабана или карусели
-      place: (y, h) => { const s = top().style; s.top = `${y}px`; s.bottom = `${innerHeight - y - h}px`; },
+      need: () => R.need(),
+      // середина барабана от верха окна — там его центральная кнопка
+      middle: () => wheel.offsetTop + centerY(),
+      // барабан; карусели — левее, по середине барабана (выбранная кнопка докручена туда)
+      place: (y, h) => {
+        wheel.style.top = `${y}px`;
+        wheel.style.bottom = `${innerHeight - y - h}px`;
+        const mid = y + centerY();
+        stack.forEach((f, k) => {
+          const L = levels[k], lh = Math.min(L.R.need(), innerHeight - 20), t = Math.round(Math.max(10, Math.min(innerHeight - lh - 10, mid - lh / 2)));
+          L.el.style.top = `${t}px`;
+          L.el.style.bottom = `${innerHeight - t - lh}px`;
+        });
+      },
+      // нити: от кнопки барабана (from) к его кнопкам, от выбранной кнопки — к кнопкам её карусели
+      threads: (from) => {
+        if (!isOpen) return "";
+        let out = "";
+        const branch = (o, el, cells, sel) => {
+          if (!o) return;
+          const a = o.getBoundingClientRect(), ax = a.left + 10, ay = a.top + a.height / 2, fade = +getComputedStyle(el).opacity;
+          for (const cell of cells) {
+            const b = !cell.hidden && cell.querySelector(sel);
+            if (!b) continue;
+            const r = b.getBoundingClientRect(), ex = r.right - 10, ey = r.top + r.height / 2, mx = (ax + ex) / 2, cs = getComputedStyle(b);
+            const tone = sel === ".layers-circle" ? cs.backgroundColor : cs.borderTopColor;
+            out += `<path d="M${ax.toFixed(1)} ${ay.toFixed(1)}C${mx.toFixed(1)} ${ay.toFixed(1)} ${mx.toFixed(1)} ${ey.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" stroke="${tone}" opacity="${((+cell.style.opacity || 1) * 0.5 * fade).toFixed(2)}"/>`;
+          }
+        };
+        branch(from, wheel, list.map((l) => l.cell), ".layers-circle");
+        stack.forEach((f, k) => {
+          const L = levels[k];
+          if (!L || L.el.hidden) return;
+          const owner = k ? levels[k - 1].el.querySelector(`[data-key="${CSS.escape(f.key)}"] .layers-icon`) : list.find((l) => l.e.key === f.key)?.c;
+          branch(owner, L.el, L.el.querySelectorAll(".wheel-cell"), ".layers-icon");
+        });
+        return out;
+      },
       relayout: () => { if (!isOpen) return; R.layout(); for (const L of levels) if (!L.el.hidden) L.R.layout(); },
     };
   }
@@ -642,7 +725,7 @@ export function initLayersPanel(ctx) {
   const zoneAt = (x, y, target) => {
     if (!strip.hidden && x >= strip.getBoundingClientRect().left && (target || document.elementFromPoint(x, y)) === strip) return front();
     // только видимый барабан или карусель: ушедшие вправо и тающие — нет
-    for (const el of document.querySelectorAll(".wheel:not(.closed):not(.away), .layers-sub.carousel:not([hidden]):not(.away):not(.melting)")) {
+    for (const el of document.querySelectorAll(".wheel:not(.closed), .layers-sub.carousel:not([hidden]):not(.melting)")) {
       const box = el.getBoundingClientRect();
       if (y < box.top || y > box.bottom || x > box.right) continue;
       // только столбик самих кнопок, подписи — нет (Грегори 2026-11-22: «с чего ты взял, что подписи должны забирать
@@ -687,7 +770,7 @@ export function initLayersPanel(ctx) {
   addEventListener("touchstart", pinch, { capture: true, passive: false });
   addEventListener("touchmove", pinch, { capture: true, passive: false });
   // палец на барабане или карусели — не тает, отпустил — отсчёт заново
-  addEventListener("pointerdown", (e) => { if (zoneAt(e.clientX, e.clientY)) { pressed = true; melt(); } }, { capture: true, passive: true });
+  addEventListener("pointerdown", (e) => { if (zoneAt(e.clientX, e.clientY)) { pressed = true; picking = false; melt(); } }, { capture: true, passive: true });
   for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => { if (pressed) { pressed = false; melt(); } }, { capture: true, passive: true });
 
   // слой включился не отсюда (сам по себе, по событию другого модуля) — кнопки обновить

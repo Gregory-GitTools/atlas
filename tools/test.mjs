@@ -1424,9 +1424,10 @@ try {
   // три барабана делят высоту поровну, по 3 кнопки; проверки ниже считают кнопки — окно повыше, все три по своим кнопкам
   if (!PHONE) { await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 1150, deviceScaleFactor: 1, mobile: false }); await sleep(800); }
   // лупа: закрыто — поиск и барабан разделов (на кнопке лупа, она одна — в строке поиска не дублируется), ещё раз —
-  // свернуть то и другое (на кнопке логотип). Открыт один барабан (Грегори 2026-11-22, «тающие карусели»): выезжает из
-  // своей кнопки вниз, кнопки ниже сдвигаются на его высоту; нажали кнопку другого — открытый сворачивается
-  const lens = await run(`(async () => { const wait = () => new Promise((r) => setTimeout(r, 450));
+  // свернуть то и другое (на кнопке логотип). Открыт один барабан (Грегори 2026-11-22, «тающие карусели»): разделы —
+  // под лупой, остальные — слева от своей кнопки, она в его середине (как в Volt, 2026-12-27), кнопки ниже сдвигаются;
+  // нажали кнопку другого — открытый сворачивается
+  const lens = await run(`(async () => { const wait = () => new Promise((r) => setTimeout(r, 700));
     const L = document.querySelector(".search-toggle"), P = document.querySelector(".places-toggle"), A = document.querySelector(".wheel-toggle");
     const st = () => ({ layers: !document.querySelector(".wheel-layers").classList.contains("closed"), places: !document.querySelector(".wheel-places").classList.contains("closed"),
       content: !document.querySelector(".wheel-content").classList.contains("closed"),
@@ -1434,6 +1435,10 @@ try {
       shift: [P, A].map((b) => Math.round(new DOMMatrix(getComputedStyle(b).transform).f)) });
     // под кнопкой: верх барабана — ниже её на промежуток
     const under = (n, b) => Math.abs(parseFloat(document.querySelector(".wheel-" + n).style.top) - (b.offsetTop + b.offsetHeight) - 10) <= 1;
+    // слева от кнопки, кнопка — вровень с серединой барабана (там его центральная кнопка)
+    const beside = (n, b) => { const w = document.querySelector(".wheel-" + n), q = b.getBoundingClientRect(), mid = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
+      const circles = [...w.querySelectorAll(".wheel-cell:not([hidden]) .layers-circle")], c = circles.sort((x, y) => Math.abs(mid(x) - mid(b)) - Math.abs(mid(y) - mid(b)))[0];
+      const ok = circles.every((x) => x.getBoundingClientRect().right <= q.left) && Math.abs(mid(c) - mid(b)) <= 2; window.__beside = [Math.max(...circles.map((x) => Math.round(x.getBoundingClientRect().right))), Math.round(q.left), Math.round(mid(c)), Math.round(mid(b))].join(); return ok; };
     for (let k = 0; k < 3 && (!document.body.classList.contains("search-hidden") || st().content); k++) { L.click(); await wait(); }
     for (const t of document.querySelectorAll(".wheel-toggle.open, .places-toggle.open")) { t.click(); await wait(); }
     const s0 = st();
@@ -1441,19 +1446,19 @@ try {
     const keys = [...document.querySelectorAll(".wheel-content .wheel-cell:not([hidden]) .layers-circle")].map((c) => c.ariaLabel).sort();
     const h = Math.round(document.querySelector(".wheel-content").getBoundingClientRect().height);
     // «Места» — разделы свернулись, строка поиска осталась; «Слои» ниже сдвинуты
-    P.click(); await wait(); const s2 = { ...st(), under: under("places", P) };
-    A.click(); await wait(); const s3 = { ...st(), under: under("layers", A) };
+    P.click(); await wait(); const s2 = { ...st(), under: beside("places", P) };
+    A.click(); await wait(); const s3 = { ...st(), under: beside("layers", A) };
     A.click(); await wait(); const s4 = st();
     // лупа: строка открыта, барабан нет — открыть барабан; ещё раз — свернуть всё
     L.click(); await wait(); const s5 = st();
     L.click(); await wait(); const s6 = st();
     const lr = L.getBoundingClientRect();
-    return { s0, s1, h, s2, s3, s4, s5, s6, keys, corner: innerWidth - lr.right >= 18 && innerWidth - lr.right <= 24 && lr.top < 20 }; })()`);
-  check("барабаны: открыт один, выезжает из своей кнопки, кнопки ниже сдвинуты на его высоту; другая кнопка сворачивает открытый; лупа — поиск и разделы",
+    return { s0, s1, h, s2, s3, s4, s5, s6, keys, beside: window.__beside, corner: innerWidth - lr.right >= 18 && innerWidth - lr.right <= 24 && lr.top < 20 }; })()`);
+  check("барабаны: открыт один; разделы под лупой, остальные слева от кнопки, она в середине; кнопки ниже сдвинуты; другая кнопка сворачивает открытый; лупа — поиск и разделы",
     !lens.s0.search && !lens.s0.content && lens.s0.drop && !lens.s0.logo && lens.s1.content && lens.s1.search && lens.s1.logo && lens.s1.under
     && lens.s1.shift.every((y) => y === lens.h + 10)
-    && lens.s2.places && !lens.s2.content && lens.s2.search && lens.s2.under && lens.s2.shift[0] === 0 && lens.s2.shift[1] > 40
-    && lens.s3.layers && !lens.s3.places && lens.s3.under && lens.s3.shift.join() === "0,0"
+    && lens.s2.places && !lens.s2.content && lens.s2.search && lens.s2.under && lens.s2.shift[0] > 0 && lens.s2.shift[1] >= lens.s2.shift[0]
+    && lens.s3.layers && !lens.s3.places && lens.s3.under && lens.s3.shift[0] === 0 && lens.s3.shift[1] > 0
     && !lens.s4.layers && !lens.s4.places && lens.s4.search && lens.s4.shift.join() === "0,0"
     && lens.s5.content && lens.s5.search && !lens.s6.content && !lens.s6.search && lens.s6.drop
     && JSON.stringify(lens.keys) === JSON.stringify(["Мои альбомы", "Мои споты", "Мои треки", "Настройки", "Поиск", "Трек", "Экскурсии", "Языки"]) && lens.corner, JSON.stringify(lens));
@@ -1545,10 +1550,11 @@ try {
     const span = sub.querySelector(".layers-item > span").getBoundingClientRect();
     const r = { carousel: sub.classList.contains("carousel"), cells: shown().length, size: Math.round(ir.width) === Math.round(cr.width) && Math.round(ir.height) === Math.round(cr.height),
       round: getComputedStyle(icon).borderRadius === "50%", label: span.right <= ir.left + 1,
-      // на месте барабана: тот же верх, значки — под кнопкой «Слои», барабан ушёл вглубь
-      inplace: sub.style.top === c.closest(".wheel").style.top && c.closest(".wheel").classList.contains("away")
-        && Math.abs(Math.min(...shown().map((b) => { const q = b.querySelector(".layers-icon").getBoundingClientRect(); return q.left + q.width / 2; }))
-          - (() => { const q = document.querySelector(".wheel-toggle").getBoundingClientRect(); return q.left + q.width / 2; })()) <= 2,
+      // левее барабана (он на месте), значки — правее на шаг значка от кнопок барабана, середина — вровень с «Картами»
+      inplace: !c.closest(".wheel").classList.contains("closed") && c.closest(".wheel").classList.contains("away")
+        && shown().every((b) => b.querySelector(".layers-icon").getBoundingClientRect().right <= c.getBoundingClientRect().left)
+        && Math.abs(Math.max(...shown().map((b) => b.querySelector(".layers-icon").getBoundingClientRect().right)) - c.getBoundingClientRect().left + 10) <= 2
+        && Math.abs(mid(center()) - mid(c)) <= 2,
       arc: new Set(shown().map((b) => Math.round(b.getBoundingClientRect().top))).size === shown().length };
     const first = center().firstChild.textContent, items = shown(), k = items.indexOf(center());
     const next = items[k + 1] || items[k - 1], t = next.firstChild.textContent;
@@ -1558,7 +1564,7 @@ try {
     shown().find((b) => b.firstChild.textContent === first)?.click(); await wait(1200);
     r.back = center()?.firstChild.textContent === first;
     return r; })()`);
-  check("меню кнопки — карусель на месте барабана (он уходит вправо): значки — круглые кнопки как на барабане, по дуге, подпись слева, нажатая — в центр",
+  check("меню кнопки — карусель левее барабана, вровень с нажатой кнопкой: значки — круглые кнопки как на барабане, по дуге, подпись слева, нажатая — в центр",
     car.carousel && car.cells > 2 && car.size && car.round && car.label && car.inplace && car.arc && car.spun && car.back, JSON.stringify(car));
   await shot("95d-carousel");
   await run(`atlas.toggle("layers/railways", false).then(() => true)`);
@@ -1576,12 +1582,12 @@ try {
     for (let i = 0; i < 150 && !(s2 && !s2.hidden && s2.querySelector(".layers-item")); i++) { await wait(200); s2 = document.querySelector(".sub-layers-2"); }
     if (!s2 || s2.hidden) return { ...r, open2: false };
     await wait(600);
-    // прежняя — вглубь и вправо, но видна (Грегори 2026-11-23), барабан — ещё глубже
-    await wait(400);
+    // новая — левее прежней на шаг значка, прежняя и барабан на месте (как в Volt, 2026-12-27)
     r.open2 = true;
     const b1 = s1.getBoundingClientRect(), b2 = s2.getBoundingClientRect(), wb = document.querySelector(".wheel-layers").getBoundingClientRect();
-    r.away = s1.classList.contains("away") && !s2.classList.contains("away") && s1.style.top === s2.style.top
-      && b1.right > b2.right && b1.width < b2.width && +getComputedStyle(s1).opacity > 0.3 && wb.width < b1.width && +getComputedStyle(document.querySelector(".wheel-layers")).opacity > 0.15;
+    r.away = s1.classList.contains("away") && !s2.classList.contains("away") && Math.abs(b1.right - b2.right - document.querySelector(".layers-icon").offsetWidth - 10) <= 2
+      && b2.right <= b1.right && wb.right > b1.right && +getComputedStyle(s1).opacity > 0.9;
+    r.ab = [b1.right, b2.right, b1.width, b2.width, wb.right];
     r.intro = s2.classList.contains("labels-intro") && getComputedStyle(s2.querySelector(".layers-item > span")).opacity === "1";
     r.titles = [...s2.querySelectorAll(".layers-item > span")].map((s) => s.dataset.num + " " + s.textContent);
     find(s2, "Горнолыжные курорты").click(); await wait(1500);
@@ -1594,7 +1600,7 @@ try {
     A.click(); await wait(500);
     await atlas.toggle("places/sport", false); await atlas.toggle("trails/slopes", false);
     return r; })()`);
-  check("цепочка каруселей: «Горнолыжные спуски» — карусель с местами «Спорта» (номера 3.N.5.k) на месте прежней, та уходит вправо; Esc — назад, «Слои» сворачивают всё",
+  check("цепочка каруселей: «Горнолыжные спуски» — карусель с местами «Спорта» (номера 3.N.5.k) левее прежней; Esc — назад, «Слои» сворачивают всё",
     chain.nums && chain.open2 && chain.away && chain.intro && chain.ski && chain.back && chain.closed && chain.titles?.length === 3 && chain.titles.every((t) => /^3\.\d+\.5\.\d /.test(t)) && chain.titles[0].endsWith("Горнолыжные курорты"), JSON.stringify(chain));
   // столбик карусели (Грегори 2026-11-21: «запретить зум карты в районе каруселей»): колёсико между значками —
   // карта не приближается, карусель крутится; над подписями — карта, карусель стоит (Грегори 2026-11-22: «реакция
@@ -1658,17 +1664,34 @@ try {
     window.__holdDrums = false;
     P.click(); await wait(300);
     const r = { shift: A.style.transform };
-    w.querySelector(".wheel-cell:not([hidden]) .layers-circle").click(); await wait(500);
-    r.sub = !!sub() && !sub().hidden && w.classList.contains("away");
+    const veil = document.querySelector(".wheel-veil"), pb = (e) => e.getBoundingClientRect();
+    // барабан слева от кнопки, кнопка — в его середине; карта затенена и не нажимается
+    r.left = [...w.querySelectorAll(".wheel-cell:not([hidden]) .layers-circle")].every((c) => pb(c).right <= pb(P).left) && Math.abs((pb(P).top + pb(P).bottom) / 2 - (pb(w).top + w.offsetHeight / 2)) < 60;
+    r.veil = veil.classList.contains("on") && document.elementFromPoint(300, 450) === veil;
+    w.querySelector(".wheel-cell:not([hidden]) .layers-circle").click(); await wait(700);
+    const s = sub();
+    r.sub = !!s && !s.hidden && pb(s).right <= pb(w).left + 25;
+    // нити: от кнопки к кнопкам барабана и от выбранной — к карусели
+    r.threads = document.querySelectorAll(".wheel-threads path").length;
+    r.subThreads = r.threads > w.querySelectorAll(".wheel-cell:not([hidden])").length;
     await wait(5100);
-    r.back = (sub().hidden || sub().classList.contains("melting")) && !w.classList.contains("away") && !w.classList.contains("closed");
-    await wait(5000);
-    r.gone = w.classList.contains("closed") && !P.classList.contains("open") && A.style.transform === "";
+    r.back = (s.hidden || s.classList.contains("melting")) && !w.classList.contains("closed");
+    await wait(1200);
+    r.gone = w.classList.contains("closed") && !P.classList.contains("open") && A.style.transform === "" && !veil.classList.contains("on");
+    // нажатие по затенённой карте — свернуть всё
+    P.click(); await wait(400);
+    veil.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true })); await wait(500);
+    r.cancel = w.classList.contains("closed") && !P.classList.contains("open");
     window.__holdDrums = true;
     A.click(); await wait(450);
     return r; })()`);
-  check("таяние: без мыши через 5 с карусель растворяется и возвращается барабан, ещё через 5 с тает он, кнопки поднимаются",
-    !!melt.shift && melt.sub && melt.back && melt.gone, JSON.stringify(melt));
+  check("меню как в Volt: барабан слева от кнопки, она в его середине, карта затенена; карусель левее, нити к кнопкам; без мыши через 5 с сворачивается карусель, через 1 с барабан; нажатие по карте — свернуть",
+    !!melt.shift && melt.left && melt.veil && melt.sub && melt.subThreads && melt.back && melt.gone && melt.cancel, JSON.stringify(melt));
+  // снимок: «Места» и карусель первой кнопки, нити, карта затенена
+  await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); window.__holdDrums = false; document.querySelector(".places-toggle").click(); await wait(400);
+    window.__holdDrums = true; document.querySelector(".wheel-places .wheel-cell:not([hidden]) .layers-circle").click(); await wait(900); return true; })()`);
+  await shot("95e-menu");
+  await run(`(async () => { document.querySelector(".places-toggle").click(); await new Promise((r) => setTimeout(r, 500)); return true; })()`);
   // «Город · Страна» над шкалой (Грегори 2026-11-21: «названия городов и стран видно на 5 км, вблизи не видно»):
   // центр карты — по подписям самой карты и границам стран; вблизи город помнится
   const caption = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), el = document.querySelector(".place-caption");

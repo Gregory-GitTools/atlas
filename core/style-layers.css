@@ -316,16 +316,20 @@ body.has-photo-strip .status {
    постоянно над треугольником, при любом размере окна; на телефоне — от строки поиска до ленты фото.
    Спрятанная уезжает вправо */
 /* верх барабана — под лупой справа вверху */
-/* барабан — под своей кнопкой справа вверху, кнопки ниже сдвинуты на его высоту (Грегори 2026-11-22: «барабан
-   появляется из нажатой кнопки вниз»); top и bottom ставит core/layers-panel.js */
+/* барабан — слева от своей кнопки на шаг значка, кнопка встаёт в его середину, от неё нити к кнопкам барабана
+   (как в Volt, Грегори 2026-12-27); top и bottom ставит core/layers-panel.js */
+:root {
+  --wheel-step: calc(var(--button) + 10px);
+}
+
 .wheel {
   position: fixed;
-  right: calc(var(--side-r) - var(--gap) * 1.5);
+  right: calc(var(--side-r) + var(--drum-off, 1) * var(--wheel-step) - var(--gap) * 1.5);
   z-index: 20;
   width: calc(var(--button) + 3 * var(--gap));
   touch-action: none;
-  transform-origin: 50% 0;
-  transition: transform 0.25s ease, opacity 0.25s ease;
+  transform-origin: 100% 50%;
+  transition: transform 0.52s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.52s cubic-bezier(0.16, 1, 0.3, 1);
   /* мышь и палец ловят только кнопки, промежутки и подписи — карта (Грегори 2026-11-22: «бережней к месту») */
   pointer-events: none;
 }
@@ -350,32 +354,60 @@ body.has-photo-strip .status {
   display: none;
 }
 
-/* закрыт — свёрнут вверх, в свою кнопку */
+/* разделы — под лупой, в её столбце (рядом строка поиска), их карусели — левее на шаг меньше */
+.wheel-content,
+.layers-sub.sub-content,
+.layers-sub.sub-content-2,
+.layers-sub.sub-content-3 {
+  --drum-off: 0;
+}
+
+.wheel-content .wheel-cell > .layers-circle::before {
+  right: calc(-1 * var(--side-r) - 4px);
+}
+
+/* закрыт — уходит вправо, к своей кнопке, и гаснет */
 .wheel.closed {
-  transform: translateY(-12px) scaleY(0.15);
+  transform: translateX(34px) scale(0.94);
   opacity: 0;
   pointer-events: none;
+  transition-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3);
+  transition-duration: 0.34s;
 }
 
-/* открыта его карусель — уходит вглубь и вправо, но виден (Грегори 2026-11-23: «круги, которые уходят на второй
-   план, должны удаляться вглубь со смещением вправо, но не пропадать совсем — тогда понятно, что ты перешёл
-   дальше»); глубже — дальше (--depth ставит core/layers-panel.js); шаг назад — возвращается */
-.wheel.away,
-.layers-sub.carousel.away {
-  /* шаг вглубь — на треть кнопки вправо, следующий — ещё на полкнопки (Грегори 2026-11-24: «барабаны сливаются,
-     двоятся — нужно их ещё разводить»): сдвиг d² / 12 + d / 4 кнопки — 1/3, 5/6 */
-  transform: translateX(calc((var(--depth, 1) * var(--depth, 1) / 12 + var(--depth, 1) / 4) * var(--button))) scale(calc(1 - var(--depth, 1) * 0.14));
-  transform-origin: 50% 50%;
-  opacity: calc(0.65 - var(--depth, 1) * 0.15);
-  filter: blur(calc(var(--depth, 1) * 0.6px));
+/* пока открыт барабан — карта не активна, затенена; нажатие — свернуть (core/layers-panel.js) */
+.wheel-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 14;
+  background: color-mix(in srgb, var(--soft) 55%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.wheel-veil.on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* нити от кнопки к кнопкам барабана и карусели — под кнопками, над затенением */
+.wheel-threads {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 19;
   pointer-events: none;
 }
 
-.wheel.away .wheel-cell > .btn,
-.wheel.away .wheel-cell > .layers-clear {
-  pointer-events: none;
+.wheel-threads path {
+  fill: none;
+  stroke-width: 1.3;
 }
 
+/* открыта его карусель (она левее) — барабан на месте и нажимается, только подписи не лезут на карусель (как в Volt,
+   Грегори 2026-12-27; раньше уходил вглубь и вправо) */
 .wheel.away .wheel-label,
 .layers-sub.carousel.away .layers-item > span {
   visibility: hidden;
@@ -394,7 +426,12 @@ body.has-photo-strip .status {
   top: -2px;
   bottom: -2px;
   left: 50%;
-  right: calc(-1 * var(--side-r) - 4px);
+  right: calc(-1 * var(--side-r) - var(--wheel-step) - 4px);
+}
+
+/* у карусели — до кнопок барабана справа (рамка значка 3 px), не заходя на них */
+.carousel .layers-icon::before {
+  right: calc(var(--button) - var(--wheel-step) - 3px);
 }
 
 .wheel-drum {
@@ -502,7 +539,7 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   right: var(--side-r);
   top: calc(var(--top-inset) + 2 * var(--gap) + var(--button));
   z-index: 26;
-  transition: transform 0.25s ease;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .wheel-toggle {
@@ -510,7 +547,7 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   right: var(--side-r);
   top: calc(var(--top-inset) + 3 * var(--gap) + 2 * var(--button));
   z-index: 26;
-  transition: transform 0.25s ease;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* четвёртая — плеер (core/player-window.js); светится, пока играет */
@@ -519,7 +556,7 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   right: var(--side-r);
   top: calc(var(--top-inset) + 4 * var(--gap) + 3 * var(--button));
   z-index: 26;
-  transition: transform 0.25s ease;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* пятая — погода (Грегори 2026-12-27): тучка с солнышком, барабан со слоями погоды */
@@ -528,7 +565,7 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   right: var(--side-r);
   top: calc(var(--top-inset) + 5 * var(--gap) + 4 * var(--button));
   z-index: 26;
-  transition: transform 0.25s ease;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* плеер на телефоне — во весь экран поверх карты; «Свернуть» прячет, музыка играет дальше */

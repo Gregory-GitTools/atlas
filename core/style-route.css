@@ -587,11 +587,12 @@ body.go-nav-off .go-menu {
   pointer-events: none;
 }
 
-/* меню кнопки барабана — карусель на месте барабана (Грегори 2026-11-22: «заменяет на том же месте первый»), крутится
-   так же; значок — кнопка как на барабане, подпись слева от неё и едет вместе с ней; top и bottom — как у барабана */
+/* меню кнопки барабана — карусель левее барабана на шаг значка, следующая — ещё левее (--level; как в Volt, Грегори
+   2026-12-27), крутится так же; значок — кнопка как на барабане, подпись слева от неё и едет вместе с ней; top и
+   bottom — по середине барабана */
 .layers-sub.carousel {
   display: block;
-  right: calc(var(--side-r) - var(--gap) * 1.5);
+  right: calc(var(--side-r) + (var(--level, 0) + 1 + var(--drum-off, 1)) * var(--wheel-step) - var(--gap) * 1.5);
   width: calc(var(--button) + 3 * var(--gap));
   max-height: none;
   overflow: visible;
@@ -603,14 +604,14 @@ body.go-nav-off .go-menu {
   display: none;
 }
 
-/* появляется на месте прежней; шаг назад — растворяется (melting), прежняя возвращается справа */
+/* выезжает справа, от своей кнопки; шаг назад — растворяется (melting) */
 .layers-sub.carousel {
-  transition: transform 0.25s, opacity 0.3s;
-  animation: carousel-in 0.25s ease;
+  transition: transform 0.34s, opacity 0.34s;
+  animation: carousel-in 0.52s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes carousel-in {
-  from { opacity: 0; transform: scale(0.92); }
+  from { opacity: 0; transform: translateX(34px) scale(0.94); }
 }
 
 .layers-sub.carousel.melting {
@@ -628,8 +629,8 @@ body.go-nav-off .go-menu {
   right: calc(50% - var(--button) / 2);
 }
 
-/* карусель ловит только значки; подпись — не кнопка, под ней карта */
-.carousel:not(.melting):not(.away) .layers-icon {
+/* карусель ловит только значки (и ушедшая назад — выбрать другое); подпись — не кнопка, под ней карта */
+.carousel:not(.melting) .layers-icon {
   pointer-events: auto;
 }
 
