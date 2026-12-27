@@ -8,8 +8,9 @@
 //    вместо линий стрелки в узлах. Числа — в окне прогноза по щелчку (узлы сетки не видны, но щёлкаются).
 //    **Время — лента прогноза внизу** (core/forecast.js; Грегори 2026-11-14: «прогноз — вместо ползунка
 //    времени, с фокусом на настоящее»): 5 дней назад и 7 вперёд по 3 часа, линии и заливка — на время
-//    выбранного столбца; лента не открыта — открывается на центр карты; её крестик выключает ветер.
-//    Щелчок по узлу — окно погоды в точке и лента на неё, на воде — с волной.
+//    выбранного столбца; не открыта — сейчас. Слой ленту не открывает, лента слой не выключает
+//    (Грегори 2026-12-27: «слой ветра не должен вызывать панель погоды»; ленту — кнопка «Погода» справа).
+//    Щелчок по узлу — окно погоды в точке, на воде — с волной.
 //    Данные — Open-Meteo (без ключа, бесплатно для некоммерческого). Узлы сетки кратны шагу —
 //    при сдвиге карты те же точки, ответ запоминается на час.
 //  • Осадки — радар RainViewer (без ключа): последний снимок и анимация за 2 часа. Бесплатно —
@@ -17,7 +18,7 @@
 import { register } from "../core/modules.js";
 import { emit, on } from "../core/events.js";
 import { track, claimLayers, ownHit } from "../core/popups.js";
-import { PAST, forecastOpen, forecastTime, openForecast, setForecastTime, weatherView } from "../core/forecast.js";
+import { PAST, forecastTime, setForecastTime, weatherView } from "../core/forecast.js";
 import { SRC } from "../core/credits.js";
 
 const svg = (inner) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">${inner}</svg>`;
@@ -298,11 +299,10 @@ const DAYS = 7;
   // ---------- время — лента прогноза (core/forecast.js) ----------
   on("wx-time", ({ at: t }) => { at = t; if (active) { draw(); emit("wind-time", { on: true, at }); } }, { replay: false });
 
-  // щелчок по узлу — окно погоды в точке и лента прогноза на неё
+  // щелчок по узлу — окно погоды в точке
   function forecast(f) {
     const ll = f.geometry.coordinates;
     track(new ctx.maplibregl.Popup({ offset: 14, maxWidth: "280px" })).setLngLat(ll).setDOMContent(weatherView(ll, null)).addTo(ctx.map);
-    openForecast(ll, null);
   }
 
   register({
@@ -310,7 +310,7 @@ const DAYS = 7;
     kind: "layer",
     group: "weather",
     title: "Ветер",
-    hint: "Ветер: цвет — сила, бегущие линии — куда дует; время — лента прогноза внизу; щелчок — погода в точке",
+    hint: "Ветер: цвет — сила, бегущие линии — куда дует; время — лента прогноза (кнопка «Погода»); щелчок — погода в точке",
     icon: svg('<path d="M4 9h11a3 3 0 1 0-3-3h2a1 1 0 1 1 1 1H4zm0 4h15a3 3 0 1 1-3 3h2a1 1 0 1 0 1-1H4zm0-2h8v0H4z"/><path d="M3 11h9v2H3z"/>'),
     needs: ["network"],
     sends: "точки в кадре (Open-Meteo); у моря — ещё волна (Open-Meteo Marine)",
@@ -338,8 +338,7 @@ const DAYS = 7;
         // под стрелкой значок спота или другой свой — окно открывает он, не стрелка
         map.on("click", "wind", (e) => { if (!ownHit(map, e.point, ["wind"])) forecast(e.features[0]); });
       }
-      // время — лента прогноза; не открыта — на центр карты
-      if (!forecastOpen()) openForecast(map.getCenter().toArray(), "Центр карты");
+      // время — ленты прогноза, если открыта
       at = forecastTime();
       update();
       emit("wind-time", { on: true, at });

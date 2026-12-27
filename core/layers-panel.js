@@ -40,6 +40,7 @@ import { modules, toggle, available, allowed, onRegister, MODULES, isMobile } fr
 import { on, emit, current } from "./events.js";
 import { BASEMAPS, currentBasemap, setBasemap, thumbOf } from "./basemaps.js";
 import * as settings from "./settings.js";
+import { forecastOpen, openForecastHere, closeForecast } from "./forecast.js";
 import { playerButton, openPlayer, stopPlayer, playerPlaying, playerSong, onPlayer } from "./player-window.js";
 
 const svg = (inner) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">${inner}</svg>`;
@@ -126,11 +127,6 @@ export function initLayersPanel(ctx) {
   const PLACES = "places";
   const layerEntries = () => groupEntries((g) => g.id !== PLACES, true);
   const placeEntries = () => groupEntries((g) => g.id === PLACES, false);
-  // барабан «Погода» — своя кнопка (Грегори 2026-12-27: «кнопку погоды… тучка с солнышком, полный клон Слои → Погода →
-  // Ветер»): слои погоды сразу кнопками барабана; в «Слоях» погода остаётся как была
-  const WEATHER = "weather";
-  const weatherEntries = () => modules("layer").filter(available).filter((m) => m.group !== "hidden" && groupOf(m) === WEATHER)
-    .map((m) => ({ key: m.id, title: m.title, icon: m.icon, tone: GROUPS.find((g) => g.id === WEATHER).tone, solo: m, plain: [] }));
   const groupEntries = (which, withMaps) => {
     const usable = modules("layer").filter(available).filter((m) => m.group !== "hidden");
     // своя кнопка прямо в барабане, без карусели (solo: «Компас», Грегори 2026-12-02: «поставь сразу на кнопку»)
@@ -228,7 +224,11 @@ export function initLayersPanel(ctx) {
   const lensBtn = Object.assign(document.createElement("button"), { className: "btn glass search-toggle", innerHTML: LUPA });
   const sectionsBtn = Object.assign(document.createElement("button"), { className: "btn glass content-toggle", innerHTML: LOGO });
   const playerBtn = playerButton(); // четвёртая — плееры, под кнопками барабанов
+  // погода — без барабана: показать и скрыть ленту прогноза, показана — с крестиком (Грегори 2026-12-27: «кнопка погода
+  // только кнопка с крестиком Показать/Скрыть»); слои погоды — в «Слоях»
   const weatherBtn = Object.assign(document.createElement("button"), { className: "btn glass weather-toggle", innerHTML: GROUPS.find((g) => g.id === "weather").icon });
+  const weatherX = Object.assign(document.createElement("span"), { className: "layers-clear", hidden: true, innerHTML: CLEAR_ICON });
+  weatherBtn.append(weatherX);
   // тающие карусели (Грегори 2026-11-22): открыт один барабан — он выезжает из своей кнопки вниз и сдвигает кнопки
   // ниже; нажали кнопку другого — открытый сразу сворачивается. Нет над ним мыши и пальца — через 5 с шаг назад
   // (карусель растворяется, справа возвращается предыдущая), и так каждые 2 с, пока не растает сам барабан; тогда
@@ -256,7 +256,10 @@ export function initLayersPanel(ctx) {
     paintToggle(sectionsBtn, "content", "Разделы");
     paintToggle(arrowBtn, "layers", "Слои карты");
     paintToggle(placesBtn, "places", "Места");
-    paintToggle(weatherBtn, "weather", "Погода");
+    const wx = forecastOpen();
+    weatherBtn.classList.toggle("open", wx);
+    weatherX.hidden = !wx;
+    weatherBtn.title = wx ? "Скрыть погоду" : "Показать погоду";
     // плееры: светится и пока что-то играет
     const music = modules("content").find((m) => m.drum === "player")?.column, song = playerPlaying() && playerSong();
     paintToggle(playerBtn, "player", "Плееры");
@@ -326,7 +329,8 @@ export function initLayersPanel(ctx) {
   arrowBtn.addEventListener("click", () => toggleDrum("layers"));
   placesBtn.addEventListener("click", () => toggleDrum("places"));
   playerBtn.addEventListener("click", () => toggleDrum("player"));
-  weatherBtn.addEventListener("click", () => toggleDrum("weather"));
+  weatherBtn.addEventListener("click", () => { if (forecastOpen()) closeForecast(); else openForecastHere(); });
+  on("wx-bar", () => paint(), { replay: false });
   // лупа — открыть или спрятать строку поиска; барабанов не трогает
   lensBtn.addEventListener("click", () => setSearch(!searchOn));
   addEventListener("resize", () => arrange());
@@ -551,7 +555,8 @@ export function initLayersPanel(ctx) {
 
     // ---------- кнопки барабана ----------
     const render = () => {
-      const centered = list[R.centerIndex()]?.e.key;
+      // неподвижный барабан (до трёх кнопок) центр не помнит — пока кнопки дорегистрируются, в центре остаётся первая
+      const centered = list.length > 3 ? list[R.centerIndex()]?.e.key : null;
       list = entries().map((e, idx) => {
         const cell = Object.assign(document.createElement("div"), { className: "layers-cell wheel-cell" });
         const c = Object.assign(document.createElement("button"), { className: `btn layers-circle tone-${e.tone}` });
@@ -679,7 +684,7 @@ export function initLayersPanel(ctx) {
     };
   }
 
-  const drums = [makeDrum("layers", layerEntries), makeDrum("places", placeEntries), makeDrum("content", contentEntries), makeDrum("player", playerEntries), makeDrum("weather", weatherEntries)];
+  const drums = [makeDrum("layers", layerEntries), makeDrum("places", placeEntries), makeDrum("content", contentEntries), makeDrum("player", playerEntries)];
   onPlayer(renderAll);
 
   // свёрнуто ли окно раздела; цель пути — кнопка навигации в барабане светится
@@ -837,12 +842,14 @@ function rotor(box, el, { centerY, shown, onStart = () => {}, onSettle = () => {
   };
   const shownAt = (v) => v - (DETENT * Math.sin(2 * Math.PI * v)) / (2 * Math.PI);
   const wrap = (d) => { const k = n(); return ((d % k) + k + k / 2) % k - k / 2; };
-  const centerIndex = () => ((Math.round(raw) % n()) + n()) % n();
+  // до трёх кнопок барабан не крутится (Грегори 2026-12-27): стоят по порядку, средняя — в центре
+  const still = () => n() <= 3, middle = () => Math.floor(n() / 2);
+  const centerIndex = () => still() ? middle() : ((Math.round(raw) % n()) + n()) % n();
 
   function layout() {
     if (!n() || !shown()) return;
     const cy = centerY(), { radius, step } = geom();
-    const off = shownAt(raw);
+    const off = still() ? middle() : shownAt(raw);
     cells.forEach((cell, i) => {
       const a = wrap(i - off) * step;
       if (Math.abs(a) >= Math.PI / 2) { cell.hidden = true; return; }
@@ -879,6 +886,7 @@ function rotor(box, el, { centerY, shown, onStart = () => {}, onSettle = () => {
   };
   // докрутить кнопку i в центр — кратчайшим путём по кругу
   const spinTo = (i, then) => {
+    if (still()) { then?.(); return; }
     target = Math.round(raw) + wrap(i - Math.round(raw));
     onArrive = then;
     animate();
@@ -888,6 +896,7 @@ function rotor(box, el, { centerY, shown, onStart = () => {}, onSettle = () => {
   let snapTimer = 0;
   el.addEventListener("wheel", (e) => {
     e.preventDefault();
+    if (still()) return;
     onStart();
     target += e.deltaY / (e.deltaMode === 1 ? 3 : 100);
     onArrive = null;
@@ -910,7 +919,7 @@ function rotor(box, el, { centerY, shown, onStart = () => {}, onSettle = () => {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved) {
       if (onSwipe && dx > 40 && Math.abs(dx) > 2 * Math.abs(dy)) { drag = null; suppressClick = true; onSwipe(); return; }
-      if (Math.abs(dy) < 6) return;
+      if (Math.abs(dy) < 6 || still()) return;
       drag.moved = true;
       el.setPointerCapture(e.pointerId);
       onArrive = null;

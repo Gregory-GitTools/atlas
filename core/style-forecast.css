@@ -310,7 +310,3 @@ body.has-photo-strip .wx-bar {
   background: var(--panel-hover);
 }
 
-.wx-bar-layer > svg {
-  width: 22px;
-  height: 22px;
-}

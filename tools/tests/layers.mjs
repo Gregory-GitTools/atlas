@@ -230,26 +230,54 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
 
   // погода: стрелки ветра с силой в м/с, прогноз по щелчку, радар осадков
   if (want("weather/wind") && mods.some((m) => m.id === "weather/wind")) {
-    // своя кнопка «Погода» под плеерами (Грегори 2026-12-27): тучка с солнышком, барабан — «Ветер» и «Осадки» сразу
-    // кнопками; нажатие включает слой, как в «Слоях» → «Погода»; второе — выключает; в «Слоях» погода осталась
+    // своя кнопка «Погода» под плеерами (Грегори 2026-12-27): тучка с солнышком, без барабана — показать и скрыть ленту
+    // прогноза, показана — с крестиком; ветер и осадки сами не включаются; крестик самой ленты — кнопка гаснет
     const wb = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), b = document.querySelector(".weather-toggle"), P = document.querySelector(".player-toggle");
-      window.__holdDrums = true; b.click(); await wait(450);
-      const keys = [...document.querySelectorAll(".wheel-weather .layers-circle")].map((c) => c.dataset.key);
-      const under = b.getBoundingClientRect().top > P.getBoundingClientRect().top, icon = !!b.querySelector("circle"), open = b.classList.contains("open");
-      document.querySelector('.wheel-weather .layers-circle[data-key="weather/wind"]').click(); await wait(1500);
-      const on = atlas.modules().find((m) => m.id === "weather/wind").active;
-      document.querySelector('.wheel-weather .layers-circle[data-key="weather/wind"]').click(); await wait(800);
-      const off = !atlas.modules().find((m) => m.id === "weather/wind").active;
-      b.click(); await wait(450); window.__holdDrums = false;
-      return { keys, under, icon, open, on, off, closed: document.querySelector(".wheel-weather").classList.contains("closed"), title: b.title }; })()`);
-    check("погода: своя кнопка под плеерами — тучка с солнышком, барабан «Ветер», «Осадки»; нажатие включает и выключает слой",
-      wb.keys.join() === "weather/wind,weather/radar" && wb.under && wb.icon && wb.open && wb.on && wb.off && wb.closed && wb.title === "Погода", JSON.stringify(wb));
+      const bar = () => !document.querySelector(".wx-bar").hidden, x = () => !!b.querySelector(".layers-clear:not([hidden])"), pos = () => JSON.stringify(b.getBoundingClientRect());
+      const heavy = () => atlas.modules().some((m) => (m.id === "weather/wind" || m.id === "weather/radar") && m.active);
+      const p0 = pos(), s0 = { bar: bar(), x: x(), title: b.title, open: b.classList.contains("open") };
+      b.click(); await wait(600);
+      const s1 = { bar: bar(), x: x(), title: b.title, open: b.classList.contains("open"), heavy: heavy(), name: document.querySelector(".wx-bar-name").textContent,
+        drum: !!document.querySelector(".wheel-weather"), layerBtns: document.querySelectorAll(".wx-bar-layer").length, still: pos() === p0 };
+      b.click(); await wait(400);
+      const s2 = { bar: bar(), x: x(), title: b.title, open: b.classList.contains("open") };
+      b.click(); await wait(400); document.querySelector(".wx-bar-x").click(); await wait(300);
+      const s3 = { bar: bar(), x: x(), open: b.classList.contains("open") };
+      return { s0, s1, s2, s3, under: b.getBoundingClientRect().top > P.getBoundingClientRect().top, icon: !!b.querySelector("circle") }; })()`);
+    check("погода: своя кнопка под плеерами — тучка с солнышком, показать и скрыть ленту прогноза (показана — с крестиком), без барабана; ветер и осадки не включаются; крестик ленты — кнопка гаснет",
+      wb.under && wb.icon && !wb.s0.bar && !wb.s0.x && !wb.s0.open && wb.s0.title === "Показать погоду"
+      && wb.s1.bar && wb.s1.x && wb.s1.open && wb.s1.title === "Скрыть погоду" && !wb.s1.heavy && wb.s1.name === "Центр карты" && !wb.s1.drum && wb.s1.layerBtns === 0 && wb.s1.still
+      && !wb.s2.bar && !wb.s2.x && !wb.s2.open && wb.s2.title === "Показать погоду" && !wb.s3.bar && !wb.s3.x && !wb.s3.open, JSON.stringify(wb));
+    // до трёх кнопок барабан не крутится (Грегори 2026-12-27): карусель «Погода» в «Слоях» — «Ветер» и «Осадки» по порядку
+    const still = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), A = document.querySelector(".wheel-toggle");
+      window.__holdDrums = true; if (!A.classList.contains("open")) A.click(); await wait(600);
+      const g = [...document.querySelectorAll(".wheel-layers .layers-circle")].find((c) => c.dataset.key === "weather");
+      g?.click(); await wait(700);
+      const sub = document.querySelector(".layers-sub.carousel:not([hidden]):not(.melting)"), cells = () => [...(sub?.querySelectorAll(".wheel-cell") || [])];
+      const ys = () => cells().map((c) => Math.round(c.getBoundingClientRect().top)).join();
+      const y0 = ys(), keys = cells().map((c) => c.querySelector("[data-key]")?.dataset.key).join();
+      sub?.dispatchEvent(new WheelEvent("wheel", { deltaY: 300, bubbles: true, cancelable: true })); await wait(900);
+      const y1 = ys();
+      // палец: тянут вверх — стоит
+      const tgt = cells()[0]?.querySelector("[data-key]"), q = tgt?.getBoundingClientRect(), at = (y) => ({ bubbles: true, pointerId: 7, button: 0, clientX: q.left + 10, clientY: y });
+      if (tgt) { tgt.dispatchEvent(new PointerEvent("pointerdown", at(q.top + 10))); tgt.dispatchEvent(new PointerEvent("pointermove", at(q.top - 30))); tgt.dispatchEvent(new PointerEvent("pointermove", at(q.top - 60)));
+        tgt.dispatchEvent(new PointerEvent("pointerup", at(q.top - 60))); }
+      await wait(900);
+      const y2 = ys(), sorted = y0.split(",").map(Number).every((v, k, a) => !k || v > a[k - 1]), n = cells().length;
+      A.click(); await wait(1200); window.__holdDrums = false;
+      return { n, keys, y0, y1, y2, sorted, sub: !!sub, group: !!g }; })()`);
+    check("колесо: до трёх кнопок барабан не крутится — ни колёсиком, ни пальцем; кнопки по порядку сверху вниз",
+      still.sub && still.keys === "weather/wind,weather/radar" && still.y0 === still.y1 && still.y0 === still.y2 && still.sorted, JSON.stringify(still));
     await run(`atlas.map.jumpTo({ center: [24.7, 59.45], zoom: 9 }); atlas.toggle("weather/wind", true).then(() => true)`);
     for (let i = 0; i < 20 && !(await run(`atlas.map.getLayer("wind") && atlas.map.queryRenderedFeatures({ layers: ["wind"] }).length > 0`)); i++) await sleep(1000);
     const w = await run(`atlas.map.queryRenderedFeatures({ layers: ["wind"] }).map((f) => f.properties.ms)`);
     check("ветер: узлы сетки (щёлкаются, прогноз)", w.length > 0, `${w.length} узлов, ${w.slice(0, 5).join(", ")} м/с`);
+    // слой ветра ленту прогноза не открывает (Грегори 2026-12-27: «раздели их»); ленту — кнопка «Погода»
+    const noBar = await run(`document.querySelector(".wx-bar").hidden`);
+    check("ветер: включение слоя не открывает ленту прогноза", noBar, JSON.stringify(noBar));
+    await run(`document.querySelector(".weather-toggle").click(); true`);
     // лента прогноза вместо ползунка (Грегори 2026-11-14): 5 прошедших дней (бледнее) и 7 вперёд по 3 часа,
-    // в рамке и в виду — сейчас; в шапке — кнопки «Ветер» (включён — затенена) и «Осадки»; кнопки карты не закрывает
+    // в рамке и в виду — сейчас; в шапке кнопок слоёв нет; кнопки карты не закрывает
     // (на телефоне лента лежит под ними — кнопки поверх и нажимаются, Грегори 2026-11-15)
     const wind = `atlas.modules().find((m) => m.id === "weather/wind")`;
     for (let i = 0; i < 20 && !(await run(`document.querySelectorAll(".wx-bar .wx-h").length > 0`)); i++) await sleep(500);
@@ -260,7 +288,7 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
       const hs = [...b.querySelectorAll(".wx-h")], at = b.querySelector(".wx-h.wx-at"), q = at?.getBoundingClientRect(), w = b.querySelector(".wx-grid-wrap").getBoundingClientRect();
       return { shown: !b.hidden, name: b.querySelector(".wx-bar-name").textContent, when: b.querySelector(".wx-bar-when").textContent, cols: hs.length,
         past: b.querySelectorAll(".wx-h.wx-past").length, atIdx: hs.indexOf(at), inView: !!q && q.left >= w.left && q.right <= w.right + 1,
-        layers: [...b.querySelectorAll(".wx-bar-layer")].map((x) => x.classList.contains("on")).join(), hit,
+        layers: b.querySelectorAll(".wx-bar-layer").length, hit,
         gust: atlas.map.queryRenderedFeatures({ layers: ["wind"] })[0]?.properties.gl }; })()`);
     // заливка цветом силы ветра, как у Windy (Грегори 2026-11-12): картинка под подписями, перекрашивается со временем
     const fill0 = await run(`({ layer: !!atlas.map.getLayer("wind-fill"), below: (() => { const ls = atlas.map.getStyle().layers.map((l) => l.id); return ls.indexOf("wind-fill") < ls.indexOf("wind"); })(), ...${wind}.stats().fill })`);
@@ -273,9 +301,9 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
     const fill1 = await run(`${wind}.stats().fill`);
     check("ветер: заливка цветом силы ветра под штрихами, плавная; время ленты перекрашивает", fill0.layer && fill0.below && fill0.w > 50 && fill0.painted > fill0.w * fill0.h * 0.8 && fill1.sum !== fill0.sum,
       JSON.stringify({ fill0, fill1 }));
-    check("ветер: лента прогноза — 5 дней назад и 7 вперёд по 3 часа, в рамке и в виду сейчас, кнопки «Ветер» (вкл.) и «Осадки»; столбец — стрелки на его время; кнопки не закрывает",
+    check("ветер: лента прогноза — 5 дней назад и 7 вперёд по 3 часа, в рамке и в виду сейчас, без кнопок слоёв; столбец — стрелки на его время; кнопки не закрывает",
       barNow.shown && barNow.name === "Центр карты" && barNow.when === "Сейчас" && barNow.cols >= 94 && barNow.past >= 40 && barNow.atIdx === barNow.past && barNow.inView
-      && barNow.layers === "true,false" && !barNow.hit && /^ [0-9]+$/.test(barNow.gust)
+      && barNow.layers === 0 && !barNow.hit && /^ [0-9]+$/.test(barNow.gust)
       && later.at > Date.now() / 1000 + 50 * 3600 && later.when !== "Сейчас" && later.dirs !== before, JSON.stringify({ barNow, later: { at: later.at, when: later.when }, same: later.dirs === before, before, dirs: later.dirs }));
     // стрелка ближе к центру — у краёв её закрывают строка поиска и кнопки
     const p = await run(`(() => { const c = atlas.map.project(atlas.map.getCenter()); return atlas.map.queryRenderedFeatures({ layers: ["wind"] })
@@ -287,8 +315,8 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
     const fc = await run(`({ sub: document.querySelector(".maplibregl-popup .wx-view .popup-sub")?.textContent, bar: document.querySelector(".wx-bar-when").textContent,
       name: document.querySelector(".wx-bar-name").textContent, head: document.querySelector(".maplibregl-popup .wx-now")?.textContent,
       above: document.querySelector(".maplibregl-popup").getBoundingClientRect().bottom <= document.querySelector(".wx-bar").getBoundingClientRect().top + 1 })`);
-    check("ветер: щелчок по узлу — окно погоды в точке на время ленты, лента — на эту точку; окно над лентой",
-      fc.sub?.includes(fc.bar.split(" · ")[1]) && fc.bar !== "Сейчас" && fc.name === "Погода в точке" && /порывы/.test(fc.head) && fc.above, JSON.stringify(fc));
+    check("ветер: щелчок по узлу — окно погоды в точке на время ленты, лента остаётся, где была; окно над лентой",
+      fc.sub?.includes(fc.bar.split(" · ")[1]) && fc.bar !== "Сейчас" && fc.name === "Центр карты" && /порывы/.test(fc.head) && fc.above, JSON.stringify(fc));
     // бегущие линии (Грегори 2026-11-13: «как в Windy с анимацией»): частицы бегут, на холсте есть линии;
     // карту двигают — линий нет; узлы сетки невидимы (стрелок нет)
     await run(`document.querySelector(".maplibregl-popup")?.remove(); true`);
@@ -305,11 +333,12 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
       fl1.on && fl1.particles > 100 && fl1.cells > 100 && fl1.frames > fl0.frames + 5 && fl1.lit > 50 && fl1.under && fl1.arrows === 0
       && flMove.lit === 0 && flMove.after > fl1.frames, JSON.stringify({ fl0, fl1, flMove }));
     await shot("90-wind");
-    // крестик ленты — лента ушла, ветер выключен
+    // крестик ленты — лента ушла, ветер остался, время — сейчас
     await run(`document.querySelector(".maplibregl-popup")?.remove(); document.querySelector(".wx-bar-x").click(); true`);
     await sleep(500);
-    const off = await run(`({ bar: document.querySelector(".wx-bar").hidden, layer: !!atlas.map.getLayer("wind"), on: ${wind}.active })`);
-    check("ветер: крестик ленты прогноза закрывает её и выключает ветер", off.bar && !off.layer && !off.on, JSON.stringify(off));
+    const off = await run(`({ bar: document.querySelector(".wx-bar").hidden, layer: !!atlas.map.getLayer("wind"), on: ${wind}.active, at: ${wind}.stats().at })`);
+    check("ветер: крестик ленты прогноза закрывает её, ветер остаётся — на сейчас", off.bar && off.layer && off.on && off.at == null, JSON.stringify(off));
+    await run(`atlas.toggle("weather/wind", false).then(() => true)`);
     await run(`atlas.map.jumpTo({ center: [15, 52], zoom: 4 }); atlas.toggle("weather/radar", true).then(() => true)`);
     await sleep(3000);
     const frames = await run(`atlas.map.getStyle().layers.filter((l) => l.id.startsWith("radar-")).length`);
@@ -320,7 +349,7 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
   }
 
   // погода места (Грегори 2026-11-14): под крестиком окна места — температура и осадки; щелчок — окно погоды
-  // и лента прогноза внизу, тяжёлые «Ветер» и «Осадки» сами не включаются (кнопки в шапке ленты);
+  // и лента прогноза внизу, тяжёлые «Ветер» и «Осадки» сами не включаются (они — в «Слоях»);
   // «Назад» — снова окно места, ленты нет
   if (want("core/forecast")) {
     await run(`atlas.map.jumpTo({ center: [24.75, 59.437], zoom: 11 }); true`);
@@ -360,20 +389,11 @@ export default async function ({ CAR, PHONE, W, back, basemaps, check, clickAt, 
     const wheel = await run(`(() => { const w = document.querySelector(".wx-bar .wx-grid-wrap"), s0 = w.scrollLeft;
       w.dispatchEvent(new WheelEvent("wheel", { deltaY: 300, bubbles: true, cancelable: true })); return { s0, s1: w.scrollLeft }; })()`);
     check("погода места: колесо мыши к себе листает ленту назад", wheel.s1 < wheel.s0, JSON.stringify(wheel));
-    // столбец ленты — время ленты; кнопка «Ветер» в шапке — включает и выключает слой, лента остаётся
+    // столбец ленты — время ленты
     await run(`(() => { const hs = [...document.querySelectorAll(".wx-bar .wx-h")]; hs[hs.findIndex((x) => x.classList.contains("wx-at")) + 8].click(); return true; })()`);
     await sleep(300);
     const picked = await run(`document.querySelector(".wx-bar-when").textContent`);
-    await run(`document.querySelector('.wx-bar-layer[data-id="weather/wind"]').click(); true`);
-    for (let i = 0; i < 20 && !(await run(`!!atlas.map.getLayer("wind")`)); i++) await sleep(300);
-    const windBtn = await run(`({ layer: !!atlas.map.getLayer("wind"), on: document.querySelector('.wx-bar-layer[data-id="weather/wind"]').classList.contains("on"),
-      name: document.querySelector(".wx-bar-name").textContent, at: atlas.modules().find((m) => m.id === "weather/wind").stats().at })`);
-    await run(`document.querySelector('.wx-bar-layer[data-id="weather/wind"]').click(); true`);
-    await sleep(600);
-    const windOff = await run(`({ layer: !!atlas.map.getLayer("wind"), bar: !document.querySelector(".wx-bar").hidden })`);
-    check("погода места: столбец ленты — время ленты; «Ветер» в шапке ленты включает слой на это время и выключает, лента остаётся",
-      !/^Сейчас/.test(picked) && windBtn.layer && windBtn.on && windBtn.name === "Погода в точке" && windBtn.at > Date.now() / 1000 + 12 * 3600
-      && !windOff.layer && windOff.bar, JSON.stringify({ picked, windBtn, windOff }));
+    check("погода места: столбец ленты — время ленты", !/^Сейчас/.test(picked), JSON.stringify(picked));
     // второй щелчок по значку — ленты нет, время — снова сейчас; крестик ленты — тоже, значок гаснет
     await run(`document.querySelector(".maplibregl-popup .wx-chip").click(); true`);
     await sleep(300);

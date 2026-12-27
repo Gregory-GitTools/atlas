@@ -5,7 +5,6 @@
 // (Marine API: высота, направление, период). Время — местное для точки.
 // Сеть — только по вызову: модули, которые его зовут, объявляют это в своём `sends`.
 import { on, emit } from "./events.js";
-import { modules, toggle } from "./modules.js";
 
 const API = "https://api.open-meteo.com/v1/forecast";
 const MARINE = "https://marine-api.open-meteo.com/v1/marine";
@@ -244,47 +243,29 @@ function table(v, ks, { kite = null, pick } = {}) {
 // В окне места под крестиком — температура, осадки и стрелка ветра сейчас; щелчок — внизу лента прогноза на
 // место (вместо прежнего ползунка времени «Ветра»: 5 прошедших дней бледнее и 7 вперёд, в виду — сейчас),
 // второй щелчок — убрать её; окно места не меняется (Грегори 2026-11-14: «не меняй окно»). Лента закрывается
-// и своим крестиком. Тяжёлые слои ветра и осадков сами не включаются — их кнопки в шапке ленты
+// и своим крестиком. Лента и слои ветра и осадков — отдельно (Грегори 2026-12-27: «раздели их»): ни слои её не
+// открывают, ни она их не включает и не выключает; открытый «Ветер» только берёт её время
 const SVG = (w, inner) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}">${inner}</svg>`;
 // капля — высотой с цифру, синяя (Грегори 2026-11-14: мелкая была не видна — точка)
 const DROP = '<svg viewBox="5.5 2.5 13 18" width="8" height="11"><path d="M12 3c-3 4.4-6 7.7-6 11a6 6 0 0 0 12 0c0-3.3-3-6.6-6-11z" fill="currentColor"/></svg>';
 const CLOSE = SVG(22, '<path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>');
-const LAYERS = [["weather/wind", "Ветер"], ["weather/radar", "Осадки"]];
-let ctx = null, at = null, windOn = false, seq = 0, strip = null; // strip — таблица ленты { select }
+let ctx = null, at = null, seq = 0, strip = null; // strip — таблица ленты { select }
 let place = null, byChip = false; // точка ленты «lon,lat»; byChip — ленту открыл значок погоды окна места
 const bar = el("div", "wx-bar");
 bar.hidden = true;
 bar.dataset.keepClear = ""; // окна на карте держатся выше ленты (core/popups.js)
 const top = el("div", "wx-bar-top", "", bar);
 const name = el("div", "wx-bar-name", "", top);
-const layerBtns = LAYERS.map(([id, title]) => {
-  const b = btn("wx-bar-btn wx-bar-layer", `${title} на карте`, "");
-  b.dataset.id = id;
-  b.addEventListener("click", () => { const m = modules().find((x) => x.id === id); if (m && ctx) toggle(id, ctx, !m.active, { by: "forecast" }); });
-  top.append(b);
-  return b;
-});
 const when = btn("wx-bar-when", "Сейчас", "");
 const shut = btn("wx-bar-btn wx-bar-x", "Закрыть прогноз", CLOSE);
 top.append(when, shut);
 const body = el("div", "wx-bar-body", "", bar);
-// кнопки слоёв: значок из «Слоёв», включённый — затенён
-const paintLayers = () => layerBtns.forEach((b) => {
-  const m = modules().find((x) => x.id === b.dataset.id);
-  b.hidden = !m;
-  if (!m) return;
-  if (!b.innerHTML) b.innerHTML = m.icon;
-  b.classList.toggle("on", !!m.active);
-  b.setAttribute("aria-pressed", String(!!m.active));
-  b.title = `${m.title}${m.active ? " — выключить" : ""}`;
-});
 // время — начало выбранного столбца по часам места ленты (у точки в другом поясе шаги сдвинуты), коротко («вс 15 · 03:00»): на телефоне место названию
 const paintWhen = () => {
   const v = strip?.v;
   when.textContent = at == null ? "Сейчас" : v ? `${v.dayShort(v.h.time[v.stepAt(at)])} · ${v.hm(v.h.time[v.stepAt(at)])}`
     : new Date(at * 1000).toLocaleString("ru-RU", { weekday: "short", hour: "2-digit", minute: "2-digit" });
   when.classList.toggle("now", at == null);
-  shut.title = windOn ? "Закрыть прогноз и выключить ветер" : "Закрыть прогноз";
 };
 
 // выбрать время прогноза (unix, с; null — сейчас): рамка в ленте, стрелки «Ветра», окно погоды
@@ -296,6 +277,8 @@ export function setForecastTime(t, scroll = true) {
 }
 export const forecastTime = () => at;
 export const forecastOpen = () => !bar.hidden;
+// кнопка «Погода» справа: лента на центр карты
+export const openForecastHere = () => { if (ctx?.map) openForecast(ctx.map.getCenter().toArray(), "Центр карты"); };
 
 const keyOf = ([lon, lat]) => `${(+lon).toFixed(5)},${(+lat).toFixed(5)}`;
 // kite — лента спота: строка «Кайт» в таблице (как было в окне спота)
@@ -309,7 +292,6 @@ export async function openForecast(lngLat, title, chip = false, kite = null) {
   bar.hidden = false;
   emit("wx-bar", { place });
   document.body.classList.add("has-wx-bar");
-  paintLayers();
   paintWhen();
   body.replaceChildren(el("div", "wx-wait", "Прогноз…"));
   try {
@@ -334,14 +316,11 @@ export function closeForecast() {
   byChip = false;
   emit("wx-bar", { place });
   setForecastTime(null);
-  if (windOn && ctx) toggle("weather/wind", ctx, false, { by: "forecast" });
 }
 when.addEventListener("click", () => setForecastTime(null));
 shut.addEventListener("click", closeForecast);
 // щелчок по столбцу таблицы в окне спота — время сюда
 on("wind-time-set", ({ at: t }) => { if (forecastOpen()) setForecastTime(t); }, { replay: false });
-on("wind-time", (w) => { windOn = w.on; paintWhen(); });
-on("module", ({ id }) => { if (LAYERS.some(([x]) => x === id)) paintLayers(); }, { replay: false });
 
 // окно погоды в точке (щелчок по узлу «Ветра»): ветер, температура, осадки, волна на выбранное время
 export function weatherView(lngLat, title) {

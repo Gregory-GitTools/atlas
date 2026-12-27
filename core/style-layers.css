@@ -1,12 +1,5 @@
 /* Слои и кнопки карты: включённые слои, погода места, кружки слоёв, лента снимков (core/photo-strip.js), барабаны (core/layers-panel.js), столбик слева внизу. Часть общего стиля: цвета и размеры — в core/style.css, файлы подключаются по порядку в index.html */
 
-/* включённый слой — кнопка затенена (правило значков) */
-.wx-bar-layer.on,
-.wx-bar-layer.on:hover {
-  background: var(--panel-hover);
-  color: var(--tone-weather);
-}
-
 .wx-bar-when {
   flex: none;
   max-width: 45%;
@@ -563,7 +556,7 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* пятая — погода (Грегори 2026-12-27): тучка с солнышком, барабан со слоями погоды */
+/* пятая — погода (Грегори 2026-12-27): тучка с солнышком, показывает и скрывает ленту прогноза; показана — с крестиком */
 .weather-toggle {
   position: fixed;
   right: var(--side-r);
