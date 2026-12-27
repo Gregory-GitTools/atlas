@@ -208,7 +208,8 @@ async function pointContent(lngLat) {
 export const withWeather = (box, lngLat, title, kite = null) => {
   if (!allowed(self())) return box;
   box.classList.add("wx-host");
-  box.prepend(weatherChip(Array.isArray(lngLat) ? lngLat : [lngLat.lng, lngLat.lat], title, kite));
+  // без названия — заголовок окна (адрес, координаты): так подписана и лента прогноза
+  box.prepend(weatherChip(Array.isArray(lngLat) ? lngLat : [lngLat.lng, lngLat.lat], title || [".popup-title", ".popup-sub", ".popup-coords"].map((q) => box.querySelector(q)?.textContent).find(Boolean) || null, kite));
   return box;
 };
 

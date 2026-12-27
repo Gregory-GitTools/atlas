@@ -301,12 +301,16 @@ body.has-photo-strip .wx-bar {
   place-items: center;
 }
 
+.wx-bar-layer > svg {
+  width: 22px;
+  height: 22px;
+}
+
 .wx-bar-btn[hidden] {
   display: none;
 }
 
-.wx-bar-btn:hover,
-.wx-bar-when:hover {
+.wx-bar-btn:hover {
   background: var(--panel-hover);
 }
 
