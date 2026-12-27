@@ -56,7 +56,7 @@ const GROUPS = [
 const MAPS_GROUP = "relief";
 const groupOf = (m) => (m.group === MAPS_GROUP ? MAPS_GROUP : GROUPS.some((g) => g.id === m.group) ? m.group : "other");
 const BLOCKED = "Выключено в настройках: обращается в интернет";
-const CLEAR_ICON = '<svg viewBox="0 0 24 24" width="12" height="12"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
+const CLEAR_ICON = '<svg viewBox="0 0 24 24" width="15" height="15"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
 // стопка листов — «Слои карты» (раньше — треугольник)
 const ARROW = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27zm0 2.54l-7.38-5.73L3 14.07l9 7 9-7-1.63-1.27z"/></svg>';
 // поиск места — лупа (Грегори 2026-11-06: «логотип на кнопке не используем, логично — лупа»)

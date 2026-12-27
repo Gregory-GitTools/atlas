@@ -133,13 +133,13 @@
   position: relative;
 }
 
-/* крестик «снять всё» — маленький кружок справа вверху кружка раздела */
+/* крестик «снять всё» — кружок справа вверху кружка раздела (Грегори 2026-12-27: «крестик делаем крупнее») */
 .layers-clear {
   position: absolute;
-  top: -4px;
-  right: -4px;
-  width: 18px;
-  height: 18px;
+  top: -7px;
+  right: -7px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
   border-radius: 50%;
@@ -541,7 +541,7 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 .places-toggle {
   position: fixed;
   right: var(--side-r);
-  top: calc(var(--top-inset) + 6 * var(--gap) + 5 * var(--button));
+  top: calc(var(--top-inset) + 3 * var(--gap) + 2 * var(--button));
   z-index: 26;
   transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -549,7 +549,7 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 .wheel-toggle {
   position: fixed;
   right: var(--side-r);
-  top: calc(var(--top-inset) + 3 * var(--gap) + 2 * var(--button));
+  top: calc(var(--top-inset) + 4 * var(--gap) + 3 * var(--button));
   z-index: 26;
   transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -558,7 +558,7 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 .player-toggle {
   position: fixed;
   right: var(--side-r);
-  top: calc(var(--top-inset) + 4 * var(--gap) + 3 * var(--button));
+  top: calc(var(--top-inset) + 5 * var(--gap) + 4 * var(--button));
   z-index: 26;
   transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -567,7 +567,7 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 .weather-toggle {
   position: fixed;
   right: var(--side-r);
-  top: calc(var(--top-inset) + 5 * var(--gap) + 4 * var(--button));
+  top: calc(var(--top-inset) + 6 * var(--gap) + 5 * var(--button));
   z-index: 26;
   transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -677,14 +677,10 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   background: color-mix(in srgb, var(--tone) 32%, var(--panel));
 }
 
-/* включено — кроме светлой заливки ещё кольцо и галочка в углу (Грегори 2026-11-05: «нужен заметный знак») */
+/* включено — светлая заливка и галочка в углу (Грегори 2026-11-05: «нужен заметный знак»); кольца нет (Грегори
+   2026-12-27: «убираем круги у выделенных элементов») */
 .layers-circle.on {
   position: relative;
-  box-shadow: inset 0 0 0 2.5px var(--tone);
-}
-
-.layers-circle.group.on {
-  box-shadow: var(--shadow), inset 0 0 0 2.5px var(--tone);
 }
 
 .layers-circle.on::after {
@@ -712,11 +708,10 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 .tone-track { --tone: var(--tone-track); }
 .tone-nav { --tone: var(--tone-nav); }
 
-/* «Карты» — миниатюра текущей карты в кольце цвета группы */
+/* «Карты» — миниатюра текущей карты, без кольца (Грегори 2026-12-27: «убираем круги») */
 .maps-circle {
   padding: 0;
   overflow: hidden;
-  border: 3px solid var(--tone);
 }
 
 .maps-circle img {

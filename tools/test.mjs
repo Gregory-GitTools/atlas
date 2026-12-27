@@ -1448,12 +1448,15 @@ try {
       return c.classList.contains("group") ? (s.boxShadow !== "none" && s.backgroundColor !== "rgba(0, 0, 0, 0)" ? "g" : "G?") : (s.backgroundColor === "rgba(0, 0, 0, 0)" && s.boxShadow === "none" ? "t" : "T?"); }).join("");
     if (!document.body.classList.contains("search-hidden")) { L.click(); await wait(); }
     for (const t of document.querySelectorAll(".content-toggle.open, .wheel-toggle.open, .places-toggle.open")) { t.click(); await wait(1200); }
-    const s0 = st();
+    // кнопки справа — по порядку барабанов, одна под другой; открыт любой — не наезжают друг на друга
+    const T = [".search-toggle", ".content-toggle", ".places-toggle", ".wheel-toggle", ".player-toggle", ".weather-toggle"].map((q) => document.querySelector(q));
+    const apart = () => T.every((b, i) => !i || b.getBoundingClientRect().top >= T[i - 1].getBoundingClientRect().bottom + 5);
+    const s0 = { ...st(), apart: apart() };
     C.click(); await wait(); const s1 = { ...st(), under: beside("content", C), look: look("content") };
     const keys = [...document.querySelectorAll(".wheel-content .wheel-cell:not([hidden]) .layers-circle")].map((c) => c.ariaLabel).sort();
     // «Места» — разделы свернулись; «Слои» ниже сдвинуты
-    P.click(); await wait(); const s2 = { ...st(), under: beside("places", P), look: look("places") };
-    A.click(); await wait(); const s3 = { ...st(), under: beside("layers", A) };
+    P.click(); await wait(); const s2 = { ...st(), under: beside("places", P), look: look("places"), apart: apart() };
+    A.click(); await wait(); const s3 = { ...st(), under: beside("layers", A), apart: apart() };
     // закрыли: пока гаснет — кнопки на месте, потом съезжаются
     A.click(); await wait(150); const held = st().shift[1]; await wait(1100); const s4 = { ...st(), held };
     // лупа: строка поиска, барабанов не открывает; ещё раз — спрятать
@@ -1462,12 +1465,15 @@ try {
     const lr = L.getBoundingClientRect();
     return { s0, s1, s2, s3, s4, s5, s6, keys, beside: window.__beside, corner: innerWidth - lr.right >= 18 && innerWidth - lr.right <= 24 && lr.top < 20 }; })()`);
   check("барабаны: открыт один, слева от кнопки, она в середине; кнопки ниже сдвинуты; другая кнопка сворачивает открытый; закрыли — гаснет, потом кнопки съезжаются; лупа — только поиск, значок тот же",
-    !lens.s0.search && !lens.s0.content && lens.s1.content && !lens.s1.search && lens.s1.under && lens.s1.shift[0] > 0 && lens.s1.shift[0] === lens.s1.shift[1]
+    lens.s0.apart && lens.s2.apart && lens.s3.apart && !lens.s0.search && !lens.s0.content && lens.s1.content && !lens.s1.search && lens.s1.under && lens.s1.shift[0] > 0 && lens.s1.shift[0] === lens.s1.shift[1]
     && lens.s2.places && !lens.s2.content && lens.s2.under && lens.s2.shift[0] > 0 && lens.s2.shift[1] >= lens.s2.shift[0]
     && lens.s3.layers && !lens.s3.places && lens.s3.under && lens.s3.shift[0] === 0 && lens.s3.shift[1] > 0
     && !lens.s4.layers && !lens.s4.places && lens.s4.held === lens.s3.shift[1] && lens.s4.shift.join() === "0,0"
     && lens.s5.search && !lens.s5.content && !lens.s5.places && !lens.s5.layers && lens.s5.icon && !lens.s6.search && lens.s6.icon
     && JSON.stringify(lens.keys) === JSON.stringify(["Мои альбомы", "Мои споты", "Мои треки", "Настройки", "Поиск", "Трек", "Экскурсии", "Языки"]) && lens.corner, JSON.stringify(lens));
+  const onLook = await run(`(() => { const c = document.querySelector(".layers-circle.on"), x = document.querySelector(".layers-clear"), was = x.hidden; x.hidden = false;
+    const r = { ring: c ? getComputedStyle(c).boxShadow.includes("inset") : null, cross: x.offsetWidth }; x.hidden = was; return r; })()`);
+  check("барабаны: у включённых кнопок нет кольца, крестик «Снять всё» крупный (24 px)", onLook.ring === false && onLook.cross === 24, JSON.stringify(onLook));
   check("барабаны: кнопки прозрачные, у кнопок со своей каруселью — круглая подложка с тенью",
     /^[tg]+$/.test(lens.s1.look + lens.s2.look) && (lens.s1.look + lens.s2.look).includes("t") && (lens.s1.look + lens.s2.look).includes("g"), JSON.stringify([lens.s1.look, lens.s2.look]));
   await run(`(async () => { document.querySelector(".wheel-toggle").click(); await new Promise((r) => setTimeout(r, 450)); return true; })()`);
@@ -1669,7 +1675,8 @@ try {
     zone.map && zoneL.first === zone.first && Math.abs(zone2.zoom - zone.zoom) < 0.01 && zone2.first !== zone.first && zone.bg === "rgba(0, 0, 0, 0)" && zone.side, JSON.stringify({ zone, zoneL, zone2 }));
   // таяние (Грегори 2026-11-22, 2026-11-23 — 5 с): нет мыши и пальца — через 5 с шаг назад: карусель растворяется,
   // барабан возвращается; ещё через 5 с тает барабан, кнопки ниже поднимаются на свои места
-  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 300, y: 450 });
+  // мышь — на карте, в стороне от барабанов и каруселей (иначе они не тают)
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 30, y: 450 });
   await sleep(300);
   const melt = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), A = document.querySelector(".wheel-toggle"), P = document.querySelector(".places-toggle");
     const w = document.querySelector(".wheel-places"), sub = () => document.querySelector(".sub-places");
@@ -1678,14 +1685,14 @@ try {
     // окно раздела слева (на телефоне — во всю ширину) — над затенением; спрятать вместе со строкой поиска
     if (!document.body.classList.contains("search-hidden")) document.querySelector(".search-toggle").click();
     await wait(800);
-    r0 = document.elementFromPoint(300, 450)?.className;
+    r0 = document.elementFromPoint(30, 450)?.className;
     window.__holdDrums = false;
     P.click(); await wait(300);
     const r = { shift: A.style.transform, under: r0 };
     const veil = document.querySelector(".wheel-veil"), pb = (e) => e.getBoundingClientRect();
     // барабан слева от кнопки, кнопка — в его середине; карта затенена и не нажимается
     r.left = [...w.querySelectorAll(".wheel-cell:not([hidden]) .layers-circle")].every((c) => pb(c).right <= pb(P).left) && Math.abs((pb(P).top + pb(P).bottom) / 2 - (pb(w).top + w.offsetHeight / 2)) < 60;
-    r.veil = veil.classList.contains("on") && document.elementFromPoint(300, 450) === veil;
+    r.veil = veil.classList.contains("on") && document.elementFromPoint(30, 450) === veil;
     w.querySelector(".wheel-cell:not([hidden]) .layers-circle").click(); await wait(700);
     const s = sub();
     r.sub = !!s && !s.hidden && pb(s).right <= pb(w).left + 25;
