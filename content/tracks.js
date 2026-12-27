@@ -29,6 +29,7 @@ import { saveFile } from "../core/save-file.js";
 import { COLOR, COLORS, clock, day, dec, hm, kindFromFile, km, meters, parseFile, stats } from "./track-file.js";
 import { skiStats, splits, laps, mmss, chart, fmt, num, unit, nextUnit, resetUnits, unitChanged } from "./track-chart.js";
 import { recSetup, recInit, recPoll, recRows, recDebug } from "./track-rec.js";
+import { syncUp, syncDown } from "./track-sync.js";
 
 const svg = (d, size = 24) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path d="${d}"/></svg>`;
 // линия трека между двумя точками
@@ -369,6 +370,37 @@ sortButton(sortBtn, oldFirst);
 const byDate = (a, b) => (oldFirst ? (a || Infinity) - (b || Infinity) : (b || 0) - (a || 0));
 const importBtn = panel.addButton(svg(IMPORT_D), "Импорт (GPX, KML)", () => input.click());
 const exportBtn = panel.addButton(svg(EXPORT_D), "Экспорт всех треков (GPX)", () => exportAll());
+// перенос на другое устройство — через свой закрытый GitHub (content/track-sync.js): строками в конце списка
+// (в шапке им места нет — на телефоне название окна сжималось в ноль)
+const CLOUD = "M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z";
+const say = (t) => { ctx?.status(t); if (!/…$/.test(t)) setTimeout(() => ctx?.status(""), 5000); };
+let syncing = false;
+const sync = (job) => async () => {
+  if (syncing) return;
+  syncing = true;
+  try { await load(); await job(); } finally { syncing = false; }
+};
+const syncUpNow = sync(async () => {
+  const own = (await Promise.all(index.map(async (entry) => ({ entry, track: await getTrack(entry.id) })))).filter((x) => x.track && !x.track.album);
+  await syncUp(own, say);
+});
+const syncDownNow = sync(async () => {
+  const n = await syncDown((id) => index.some((x) => x.id === id), async ({ entry, track }, isNew) => {
+    tracks.set(track.id, track);
+    history.delete(track.id);
+    await cacheSet(`tracks/${track.id}`, track);
+    const x = { ...entry, id: track.id };
+    if (isNew) index.push(x); else Object.assign(index.find((y) => y.id === track.id), x);
+  }, say);
+  if (!n) return;
+  saveIndex();
+  if (shown) draw();
+  if (isOpen("tracks") && !openId) renderList();
+});
+const syncRows = () => homeList([
+  { id: "up", title: "Сохранить на GitHub", icon: svg(`${CLOUD}M14 13v4h-4v-4H7l5-5 5 5h-3z`, 20), hint: "Свои треки этого устройства — в ваш закрытый репозиторий atlas-tracks" },
+  { id: "down", title: "Скачать с GitHub", icon: svg(`${CLOUD}M17 13l-5 5-5-5h3V9h4v4h3z`, 20), hint: "Треки с других устройств — сюда; здесь ничего не удаляется" },
+], (id) => (id === "up" ? syncUpNow : syncDownNow)());
 const listButtons = (on) => {
   for (const b of [groupBtn, sortBtn, importBtn, exportBtn]) b.hidden = !on;
   groupBtn.classList.toggle("on", grouped);
@@ -431,7 +463,7 @@ function renderList(query = searchText) {
         r.addEventListener("click", () => { inCountry = name; renderList(); });
         nodes.push(r);
       }
-      panel.body.replaceChildren(...nodes);
+      panel.body.replaceChildren(...nodes, syncRows());
       return;
     }
     const back = h("button", "tr-row tk-country-back");
@@ -482,7 +514,7 @@ function renderList(query = searchText) {
     r.addEventListener("click", () => openTrack(e.key));
     nodes.push(r);
   }
-  panel.body.replaceChildren(...nodes);
+  panel.body.replaceChildren(...nodes, ...(q || inCountry ? [] : [syncRows()]));
 }
 
 // ---------- правка: выбранный кусок, обрезать, вырезать, «Назад» ----------
@@ -1394,7 +1426,7 @@ register({
   kind: "content",
   title: "Мои треки",
   tone: "track",
-  sends: "место и часы трека — погода во время трека (Open-Meteo)",
+  sends: "место и часы трека — погода во время трека (Open-Meteo); свои треки — в ваш закрытый репозиторий GitHub, только по кнопке «Сохранить на GitHub»",
   hint: "Свои треки из Sports Tracker и других программ: на карте, расстояние, время, высота",
   icon: ICON,
   column: {

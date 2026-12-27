@@ -78,7 +78,7 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
       await sleep(500);
     }
     const items = await run(`[...document.querySelectorAll(".layers-sub:not([hidden]) .layers-item, .panel:not([hidden]) .home-row")].map((b) => b.firstChild.textContent)`);
-    const tkHome = await run(`({ panel: !document.querySelector('[data-panel="tracks"]').hidden, open: document.querySelector('[data-panel="tracks"] .home-row')?.textContent })`);
+    const tkHome = await run(`({ panel: !document.querySelector('[data-panel="tracks"]').hidden, open: [...document.querySelectorAll('[data-panel="tracks"] .home-row')].some((r) => r.textContent === "Открыть трек…") })`);
     check("треки: кнопка раздела — сразу панель со списком, строки «Открыть трек…» нет", tkHome.panel && !tkHome.open && !items.includes("Открыть трек…"), JSON.stringify({ items, tkHome }));
     await run(`${itemFor("Все треки (0)")}?.click(); true`);
     await sleep(500);
@@ -126,6 +126,86 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
         && list.dels === 2 && list.trk === 2 && list.names && groups.length
         && s0.rows.join() === "Короткий,Проверочный трек" && s1.rows.join() === "Проверочный трек,Короткий" && /^Сначала новые/.test(s0.title) && /^Сначала старые/.test(s1.title) && inCountry.back && inCountry.rows === 2 && after.n === before - 1 && !after.rows.includes("Короткий"),
         JSON.stringify({ inTrack, zoom, list, s0, s1, groups, inCountry, before, after }));
+      // перенос через закрытый GitHub (Грегори 2026-12-27): поддельный GitHub в странице — ветка, коммиты, деревья,
+      // файлы с хэшами как у git; первый ключ GitHub не принял — спросил ещё раз и открыл страницу ключей
+      const sync = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const { cacheSet, cacheGet } = await import(new URL("core/storage.js", location.href));
+        await cacheSet("github/token", null); await cacheSet("github/synced", null);
+        const enc = (s) => new TextEncoder().encode(s), b64 = (b) => btoa(String.fromCharCode(...b));
+        const sha = async (b) => { const h = enc("blob " + b.length + "\\0"), a = new Uint8Array(h.length + b.length); a.set(h); a.set(b, h.length);
+          return [...new Uint8Array(await crypto.subtle.digest("SHA-1", a))].map((x) => x.toString(16).padStart(2, "0")).join(""); };
+        const G = { head: "c0", commits: { c0: "t0" }, trees: { t0: [{ path: "README.md", type: "blob", sha: "r" }] }, blobs: {}, n: 0, puts: 0, auth: [] };
+        const json = (o, status = 200) => new Response(JSON.stringify(o), { status });
+        const realFetch = window.fetch, realPrompt = window.prompt, realOpen = window.open;
+        let asked = 0, opened = 0;
+        window.prompt = () => (++asked === 1 ? "плохой" : "github_pat_good");
+        window.open = () => { opened++; return null; };
+        window.fetch = async (url, o = {}) => {
+          const u = String(url);
+          if (!u.startsWith("https://api.github.com/repos/Gregory-GitTools/atlas-tracks/")) return realFetch(url, o);
+          G.auth.push(o.headers?.Authorization);
+          if (o.headers?.Authorization !== "Bearer github_pat_good") return json({ message: "Bad credentials" }, 401);
+          const path = u.split("/atlas-tracks")[1], body = o.body && JSON.parse(o.body);
+          let m;
+          if (path === "/git/ref/heads/main") return json({ object: { sha: G.head } });
+          if ((m = path.match(/^\\/git\\/commits\\/(\\w+)$/))) return json({ tree: { sha: G.commits[m[1]] } });
+          if ((m = path.match(/^\\/git\\/trees\\/(\\w+)/))) return json({ tree: G.trees[m[1]] });
+          if ((m = path.match(/^\\/git\\/blobs\\/(\\w+)$/))) return json({ content: G.blobs[m[1]] });
+          if (path === "/git/blobs") { const b = Uint8Array.from(atob(body.content), (c) => c.charCodeAt(0)), h = await sha(b); G.blobs[h] = body.content; return json({ sha: h }); }
+          if (path === "/git/trees") { const id = "t" + ++G.n, t = G.trees[body.base_tree].filter((x) => !body.tree.some((y) => y.path === x.path));
+            G.trees[id] = [...t, ...body.tree]; return json({ sha: id }); }
+          if (path === "/git/commits") { const id = "c" + ++G.n; G.commits[id] = body.tree; return json({ sha: id }); }
+          if (path === "/git/refs/heads/main") { G.head = body.sha; G.puts++; return json({}); }
+          return json({}, 404);
+        };
+        const files = () => G.trees[G.commits[G.head]].filter((x) => x.path.startsWith("tracks/"));
+        const remoteAdd = async (id, obj) => { const b = enc(JSON.stringify(obj)), h = await sha(b); G.blobs[h] = b64(b);
+          const t = "t" + ++G.n, c = "c" + ++G.n; G.trees[t] = [...G.trees[G.commits[G.head]].filter((x) => x.path !== "tracks/" + id + ".json"), { path: "tracks/" + id + ".json", type: "blob", sha: h }];
+          G.commits[c] = t; G.head = c; };
+        const btn = (t) => [...${P}.querySelectorAll(".home-row")].find((r) => r.textContent === t);
+        try {
+          const ts = atlas.modules().find((m) => m.id === "content/tracks"), n0 = ts.stats().tracks;
+          // кнопки шапки в одну строку и внутри окна, название видно; «Сохранить», «Скачать» — последними строками списка
+          const pr = ${P}.getBoundingClientRect(), hb = [...${P}.querySelectorAll(".panel-head .panel-btn")].filter((b) => !b.hidden).map((b) => b.getBoundingClientRect());
+          const fit = hb.every((r) => r.left >= pr.left - 1 && r.right <= pr.right + 1 && Math.abs(r.top - hb[0].top) < 2) && ${P}.querySelector(".panel-title").getBoundingClientRect().width > 40
+            && [...${P}.querySelectorAll(".panel-body button")].slice(-2).map((b) => b.textContent).join() === "Сохранить на GitHub,Скачать с GitHub";
+          btn("Сохранить на GitHub").click();
+          for (let i = 0; i < 40 && !G.puts; i++) await wait(200);
+          const up = { asked, opened, files: files().length, puts: G.puts, token: await cacheGet("github/token") };
+          btn("Сохранить на GitHub").click();
+          await wait(1500);
+          const again = G.puts;
+          // «другое устройство»: новый трек и заметка у нашего
+          const own = files()[0], mine = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(G.blobs[own.sha]), (c) => c.charCodeAt(0))));
+          const id = mine.track.id;
+          mine.track.note = mine.entry.note = "с GitHub";
+          await remoteAdd(id, mine);
+          const segs = [[[24.8, 59.43, 5, Date.UTC(2026, 11, 1, 9)], [24.81, 59.43, 5, Date.UTC(2026, 11, 1, 9, 5)]]];
+          await remoteAdd("zz1", { entry: { id: "zz1", name: "С другого устройства", date: segs[0][0][3], dist: 570, total: 300000, max: 7, kind: "walk", note: "" },
+            track: { id: "zz1", name: "С другого устройства", date: segs[0][0][3], segs, kind: "walk", note: "" } });
+          btn("Скачать с GitHub").click();
+          for (let i = 0; i < 40 && ts.stats().tracks === n0; i++) await wait(200);
+          await wait(500);
+          const idx = await cacheGet("tracks/index");
+          const down = { n: ts.stats().tracks - n0, note: idx.find((x) => x.id === id)?.note, trackNote: (await cacheGet("tracks/" + id))?.note,
+            row: [...${P}.querySelectorAll(".home-line .tr-row-title")].some((t) => /С другого|01\\.12/.test(t.textContent)), files: files().length };
+          // удалить с устройства — на GitHub остаётся
+          window.confirm = () => true;
+          const dels = [...${P}.querySelectorAll(".home-line")].filter((l) => l.querySelector(".tr-row-sub")), line = dels.find((l) => !l.textContent.includes("Проверочный трек") && l.querySelector(".search-delete"));
+          line?.querySelector(".search-delete").click();
+          await wait(500);
+          btn("Сохранить на GitHub").click();
+          await wait(1500);
+          return { fit, up, again, down, left: files().length, n: ts.stats().tracks - n0, auth: G.auth.slice(0, 2) };
+        } finally {
+          window.fetch = realFetch; window.prompt = realPrompt; window.open = realOpen;
+          await cacheSet("github/token", null); await cacheSet("github/synced", null);
+        }
+      })()`);
+      check("треки: в конце списка «Сохранить на GitHub» — ключ спрашивает один раз (не принят — ещё раз, со страницей ключей), трек одним коммитом, без изменений — не коммитит; «Скачать с GitHub» — новый трек добавлен, изменённый обновлён; удалённый на устройстве на GitHub остаётся",
+        sync.fit && sync.up.asked === 2 && sync.up.opened === 2 && sync.up.files === 1 && sync.up.puts === 1 && sync.up.token === "github_pat_good" && sync.again === 1
+        && sync.down.n === 1 && sync.down.note === "с GitHub" && sync.down.trackNote === "с GitHub" && sync.down.row && sync.down.files === 2 && sync.left === 2 && sync.n === 0,
+        JSON.stringify(sync));
       await run(`[...${P}.querySelectorAll(".home-line .tr-row")].find((r) => r.textContent.includes("Проверочный трек")).click(); true`);
       await sleep(1500);
     }
