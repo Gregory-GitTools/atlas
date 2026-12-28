@@ -412,6 +412,9 @@ function tokenForm(job, again) {
 }
 const syncUpNow = sync(async () => {
   const own = (await Promise.all(index.map(async (entry) => ({ entry, track: await getTrack(entry.id) })))).filter((x) => x.track && !x.track.album);
+  // своих треков нет — и ключ не нужен (Грегори 2026-12-29: на пустом устройстве «поле для ключа не вижу» — был ключ,
+  // и мелькнуло «на GitHub уже всё есть»); треки с другого устройства — «Скачать с GitHub»
+  if (!own.length) { say("На этом устройстве своих треков нет — сохранять нечего. Треки с другого устройства — «Скачать с GitHub»"); return; }
   await syncUp(own, say);
 });
 const syncDownNow = sync(async () => {
