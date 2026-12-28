@@ -890,3 +890,45 @@ body.search-hidden .panel-left {
   border-radius: 0;
   background: none;
 }
+
+/* ключ GitHub для переноса треков — поле в конце списка (content/track-sync.js) */
+.tk-token {
+  display: grid;
+  gap: 8px;
+  padding: 8px 4px;
+}
+
+.tk-token-page {
+  color: var(--tone-track);
+  font-weight: 600;
+}
+
+.tk-token-steps {
+  margin: 0;
+  padding-left: 22px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.tk-token-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tk-token-btn {
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tk-token-ok {
+  border-color: var(--tone-track);
+  background: var(--tone-track);
+  color: #fff;
+}

@@ -1,31 +1,24 @@
 // Перенос своих треков между устройствами через закрытый репозиторий GitHub (Грегори 2026-12-27: «Сохранить на мой
 // GitHub / Скачать с GitHub»). Один трек — один файл tracks/<id>.json: { entry — строка списка, track — точки }.
 // Треки из альбомов не переносятся — они лежат в папках снимков. Ключ — свой на каждом устройстве (fine-grained,
-// только этот репозиторий, Contents: чтение и запись), хранится только здесь (не в настройках — их выгружают).
+// только этот репозиторий, Contents: чтение и запись), хранится только здесь (не в настройках — их выгружают);
+// вставляют его в поле в самих «Моих треках».
 // Сохранить — одним коммитом всё, что изменилось на устройстве с прошлого раза; скачать — новые и изменённые на
 // GitHub с прошлого раза; ничего не удаляется ни там, ни здесь. Что с чем совпало — помнит «github/synced» (id → хэш)
 import { cacheGet, cacheSet } from "../core/storage.js";
 
 const REPO = "Gregory-GitTools/atlas-tracks", BRANCH = "main";
 const API = `https://api.github.com/repos/${REPO}`;
-const TOKEN_PAGE = "https://github.com/settings/personal-access-tokens/new";
 
 class AuthError extends Error {}
+// ключа нет или GitHub его не принял — «Мои треки» показывают поле для ключа (окно prompt за вкладкой GitHub
+// не видно, а в приложении Android его нет совсем: Грегори 2026-12-28 «не нашёл, куда вставить»)
+export class NeedToken extends Error {}
+export const TOKEN_PAGE = "https://github.com/settings/personal-access-tokens/new";
 let token = null;
-async function getToken(again) {
-  token ??= await cacheGet("github/token").catch(() => null);
-  if (token && !again) return token;
-  window.open(TOKEN_PAGE, "_blank", "noopener");
-  const t = prompt(`${again ? "GitHub не принял ключ. " : ""}Ключ GitHub для треков — один раз на этом устройстве. На открывшейся странице GitHub:
-1. Token name — Atlas и имя устройства.
-2. Expiration — No expiration (или самый долгий срок).
-3. Repository access — Only select repositories → atlas-tracks.
-4. Permissions → Repository permissions → Contents → Read and write.
-5. Внизу Generate token, скопируйте ключ (github_pat_…) и вставьте сюда.`, "");
-  if (!t?.trim()) return null;
-  token = t.trim();
+export async function setToken(t) {
+  token = t?.trim() || null;
   await cacheSet("github/token", token).catch(() => {});
-  return token;
 }
 
 async function gh(path, opts = {}) {
@@ -64,19 +57,16 @@ async function remote() {
   return { head, base: commit.tree.sha, files };
 }
 
-// с ключом; GitHub его не принял — спросить новый и ещё раз
+// с ключом; нет его или GitHub не принял — NeedToken (again — не принял)
 async function withToken(say, job) {
-  for (const again of [false, true]) {
-    if (!(await getToken(again))) { say("Без ключа GitHub треки не переносятся"); return null; }
-    try { return await job(); }
-    catch (e) {
-      if (!(e instanceof AuthError)) { say(`GitHub: ${e.message === "Failed to fetch" ? "нет связи" : e.message}`); return null; }
-      token = null;
-      await cacheSet("github/token", null).catch(() => {});
-    }
+  token ??= await cacheGet("github/token").catch(() => null);
+  if (!token) throw new NeedToken("");
+  try { return await job(); }
+  catch (e) {
+    if (e instanceof AuthError) { await setToken(null); say(""); throw new NeedToken("again"); }
+    say(`GitHub: ${e.message === "Failed to fetch" ? "нет связи" : e.message}`);
+    return null;
   }
-  say("GitHub не принял ключ");
-  return null;
 }
 
 const plural = (n) => (n % 10 === 1 && n % 100 !== 11 ? "трек" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "трека" : "треков");

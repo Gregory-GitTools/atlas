@@ -29,7 +29,7 @@ import { saveFile } from "../core/save-file.js";
 import { COLOR, COLORS, clock, day, dec, hm, kindFromFile, km, meters, parseFile, stats } from "./track-file.js";
 import { skiStats, splits, laps, mmss, chart, fmt, num, unit, nextUnit, resetUnits, unitChanged } from "./track-chart.js";
 import { recSetup, recInit, recPoll, recRows, recDebug } from "./track-rec.js";
-import { syncUp, syncDown } from "./track-sync.js";
+import { syncUp, syncDown, setToken, NeedToken, TOKEN_PAGE } from "./track-sync.js";
 
 const svg = (d, size = 24) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path d="${d}"/></svg>`;
 // линия трека между двумя точками
@@ -378,8 +378,38 @@ let syncing = false;
 const sync = (job) => async () => {
   if (syncing) return;
   syncing = true;
-  try { await load(); await job(); } finally { syncing = false; }
+  try { await load(); await job(); }
+  catch (e) { if (e instanceof NeedToken) tokenForm(job, e.message === "again"); else throw e; }
+  finally { syncing = false; }
 };
+// ключ GitHub — полем в конце списка, на месте строк «Сохранить», «Скачать»; сохранили — то же действие сразу
+function tokenForm(job, again) {
+  const box = panel.body.querySelector(".tk-sync");
+  if (!box) return;
+  const form = h("div", "tk-token");
+  form.append(h("div", "pb-sub", again ? "GitHub не принял ключ — нужен новый" : "Ключ GitHub — один раз на этом устройстве"));
+  const page = Object.assign(h("a", "tk-token-page", "1. Открыть страницу ключа на GitHub"), { href: TOKEN_PAGE, target: "_blank", rel: "noopener" });
+  const steps = Object.assign(h("ol", "tk-token-steps"), { start: 2 });
+  for (const t of ["Token name — Atlas и имя устройства", "Expiration — No expiration", "Repository access — Only select repositories → atlas-tracks",
+    "Permissions → Contents → Read and write", "Generate token, скопировать ключ (github_pat_…) и вставить ниже"]) steps.append(h("li", "", t));
+  const input = Object.assign(h("input", "tk-name tk-token-input"), { type: "password", placeholder: "Вставьте ключ сюда", autocomplete: "off", spellcheck: false });
+  const row = h("div", "tk-token-row");
+  const cancel = Object.assign(h("button", "tk-token-btn", "Отмена"), { type: "button" });
+  const ok = Object.assign(h("button", "tk-token-btn tk-token-ok", "Сохранить ключ"), { type: "button" });
+  row.append(cancel, ok);
+  form.append(page, steps, input, row);
+  box.replaceChildren(form);
+  const done = async () => {
+    if (!input.value.trim()) { input.focus(); return; }
+    await setToken(input.value);
+    box.replaceChildren(syncRows());
+    sync(job)();
+  };
+  ok.addEventListener("click", done);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") done(); });
+  cancel.addEventListener("click", () => box.replaceChildren(syncRows()));
+  form.scrollIntoView({ block: "nearest" });
+}
 const syncUpNow = sync(async () => {
   const own = (await Promise.all(index.map(async (entry) => ({ entry, track: await getTrack(entry.id) })))).filter((x) => x.track && !x.track.album);
   await syncUp(own, say);
@@ -397,6 +427,7 @@ const syncDownNow = sync(async () => {
   if (shown) draw();
   if (isOpen("tracks") && !openId) renderList();
 });
+const syncBox = () => { const b = h("div", "tk-sync"); b.append(syncRows()); return b; };
 const syncRows = () => homeList([
   { id: "up", title: "Сохранить на GitHub", icon: svg(`${CLOUD}M14 13v4h-4v-4H7l5-5 5 5h-3z`, 20), hint: "Свои треки этого устройства — в ваш закрытый репозиторий atlas-tracks" },
   { id: "down", title: "Скачать с GitHub", icon: svg(`${CLOUD}M17 13l-5 5-5-5h3V9h4v4h3z`, 20), hint: "Треки с других устройств — сюда; здесь ничего не удаляется" },
@@ -463,7 +494,7 @@ function renderList(query = searchText) {
         r.addEventListener("click", () => { inCountry = name; renderList(); });
         nodes.push(r);
       }
-      panel.body.replaceChildren(...nodes, syncRows());
+      panel.body.replaceChildren(...nodes, syncBox());
       return;
     }
     const back = h("button", "tr-row tk-country-back");
@@ -514,7 +545,7 @@ function renderList(query = searchText) {
     r.addEventListener("click", () => openTrack(e.key));
     nodes.push(r);
   }
-  panel.body.replaceChildren(...nodes, ...(q || inCountry ? [] : [syncRows()]));
+  panel.body.replaceChildren(...nodes, ...(q || inCountry ? [] : [syncBox()]));
 }
 
 // ---------- правка: выбранный кусок, обрезать, вырезать, «Назад» ----------

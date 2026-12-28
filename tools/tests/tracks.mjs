@@ -136,10 +136,7 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
           return [...new Uint8Array(await crypto.subtle.digest("SHA-1", a))].map((x) => x.toString(16).padStart(2, "0")).join(""); };
         const G = { head: "c0", commits: { c0: "t0" }, trees: { t0: [{ path: "README.md", type: "blob", sha: "r" }] }, blobs: {}, n: 0, puts: 0, auth: [] };
         const json = (o, status = 200) => new Response(JSON.stringify(o), { status });
-        const realFetch = window.fetch, realPrompt = window.prompt, realOpen = window.open;
-        let asked = 0, opened = 0;
-        window.prompt = () => (++asked === 1 ? "плохой" : "github_pat_good");
-        window.open = () => { opened++; return null; };
+        const realFetch = window.fetch;
         window.fetch = async (url, o = {}) => {
           const u = String(url);
           if (!u.startsWith("https://api.github.com/repos/Gregory-GitTools/atlas-tracks/")) return realFetch(url, o);
@@ -169,9 +166,20 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
           const pr = ${P}.getBoundingClientRect(), hb = [...${P}.querySelectorAll(".panel-head .panel-btn")].filter((b) => !b.hidden).map((b) => b.getBoundingClientRect());
           const fit = hb.every((r) => r.left >= pr.left - 1 && r.right <= pr.right + 1 && Math.abs(r.top - hb[0].top) < 2) && ${P}.querySelector(".panel-title").getBoundingClientRect().width > 40
             && [...${P}.querySelectorAll(".panel-body button")].slice(-2).map((b) => b.textContent).join() === "Сохранить на GitHub,Скачать с GitHub";
+          // ключ — полем в конце списка, с ссылкой на страницу ключей; вставили не тот — поле снова, «не принял»
+          let last = null;
+          const form = async (key) => { let f;
+            for (let i = 0; i < 30 && (!(f = ${P}.querySelector(".tk-token")) || f === last); i++) await wait(200);
+            if (f === last) f = null;
+            last = f;
+            const r = f && { head: f.querySelector(".pb-sub").textContent, link: f.querySelector("a").href, steps: f.querySelectorAll("li").length,
+              inPanel: f.getBoundingClientRect().right <= ${P}.getBoundingClientRect().right + 1 };
+            if (f) { f.querySelector("input").value = key; f.querySelector(".tk-token-ok").click(); }
+            return r; };
           btn("Сохранить на GitHub").click();
+          const f1 = await form("плохой"), f2 = await form("github_pat_good");
           for (let i = 0; i < 40 && !G.puts; i++) await wait(200);
-          const up = { asked, opened, files: files().length, puts: G.puts, token: await cacheGet("github/token") };
+          const up = { f1, f2, gone: !${P}.querySelector(".tk-token"), files: files().length, puts: G.puts, token: await cacheGet("github/token") };
           btn("Сохранить на GitHub").click();
           await wait(1500);
           const again = G.puts;
@@ -198,14 +206,18 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
           await wait(1500);
           return { fit, up, again, down, left: files().length, n: ts.stats().tracks - n0, auth: G.auth.slice(0, 2) };
         } finally {
-          window.fetch = realFetch; window.prompt = realPrompt; window.open = realOpen;
-          await cacheSet("github/token", null); await cacheSet("github/synced", null);
+          window.fetch = realFetch;
+          await (await import(new URL("content/track-sync.js", location.href))).setToken(null); await cacheSet("github/synced", null);
         }
       })()`);
-      check("треки: в конце списка «Сохранить на GitHub» — ключ спрашивает один раз (не принят — ещё раз, со страницей ключей), трек одним коммитом, без изменений — не коммитит; «Скачать с GitHub» — новый трек добавлен, изменённый обновлён; удалённый на устройстве на GitHub остаётся",
-        sync.fit && sync.up.asked === 2 && sync.up.opened === 2 && sync.up.files === 1 && sync.up.puts === 1 && sync.up.token === "github_pat_good" && sync.again === 1
+      check("треки: в конце списка «Сохранить на GitHub» — ключ — полем в списке, один раз (со ссылкой на страницу ключей; не принят — поле снова), трек одним коммитом, без изменений — не коммитит; «Скачать с GitHub» — новый трек добавлен, изменённый обновлён; удалённый на устройстве на GitHub остаётся",
+        sync.fit && /один раз/.test(sync.up.f1?.head) && /не принял/.test(sync.up.f2?.head) && /personal-access-tokens/.test(sync.up.f1.link) && sync.up.f1.steps === 5 && sync.up.f1.inPanel && sync.up.gone && sync.up.files === 1 && sync.up.puts === 1 && sync.up.token === "github_pat_good" && sync.again === 1
         && sync.down.n === 1 && sync.down.note === "с GitHub" && sync.down.trackNote === "с GitHub" && sync.down.row && sync.down.files === 2 && sync.left === 2 && sync.n === 0,
         JSON.stringify(sync));
+      await run(`[...${P}.querySelectorAll(".home-row")].find((r) => r.textContent === "Сохранить на GitHub").click(); true`);
+      await sleep(800);
+      await shot("99g-token");
+      await run(`${P}.querySelector(".tk-token-btn")?.click(); true`);
       await run(`[...${P}.querySelectorAll(".home-line .tr-row")].find((r) => r.textContent.includes("Проверочный трек")).click(); true`);
       await sleep(1500);
     }
