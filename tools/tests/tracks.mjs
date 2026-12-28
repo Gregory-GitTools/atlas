@@ -239,6 +239,34 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
       return { t, head, color, found, icon, note: document.querySelector(".tk-note").value, open: ${ts}.stats().open }; })()`);
     check("треки: оформление — в шапке дата дд/мм/гггг и ниже чч:мм:сс, название, цвет на карте и в списке, заметку находит поиск", look.t === "Вокруг озера" && /^\d\d\/\d\d\/\d{4}\n\d\d:\d\d:\d\d$/.test(look.head) && look.color === "#e53935"
       && JSON.stringify(look.found) === '["Вокруг озера"]' && /229, 57, 53/.test(look.icon) && look.note === "Пикник у маяка" && look.open === "Проверочный трек", JSON.stringify(look));
+    // цвет — у вида активности; список — по годам и месяцам, и внутри страны (Грегори 2026-12-29)
+    await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), P = document.querySelector('[data-panel="tracks"]');
+      const gpx = (y, m) => '<?xml version="1.0"?><gpx><trk><name>Бег ' + y + '</name><type>running</type><trkseg>' + [0, 1, 2].map((i) =>
+        '<trkpt lat="59.4' + i + '" lon="24.8"><time>' + new Date(Date.UTC(y, m, 5, 9, i)).toISOString() + '</time></trkpt>').join("") + '</trkseg></trk></gpx>';
+      const ts = ${ts};
+      await ts.addText("a.gpx", gpx(2025, 2)); await wait(800);
+      await ts.addText("b.gpx", gpx(2026, 10)); await wait(800);
+      document.querySelector(".tk-head-dot").click(); const pick = document.querySelectorAll(".tk-color")[3], want = getComputedStyle(pick).backgroundColor; pick.click(); await wait(300);
+      P.querySelector('.pb-btn[title="Ко всем трекам"]')?.click(); await wait(500);
+      const rows = [...P.querySelectorAll(".home-line .tr-row")].filter((r) => /Бег/.test(r.textContent)).map((r) => getComputedStyle(r.querySelector(".tk-icon")).backgroundColor);
+      const heads = [...P.querySelectorAll(".tk-year, .tk-month")].map((e) => e.textContent).join();
+      window.__kc = { want, rows, heads }; return 1; })()`);
+    await shot("99h-months");
+    const kc = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), P = document.querySelector('[data-panel="tracks"]');
+      P.querySelector('.panel-btn[title="Сгруппировать по странам"]').click(); await wait(300);
+      let c; for (let i = 0; i < 20 && !(c = [...P.querySelectorAll(".tk-country")].find((r) => /\(\d+\)$/.test(r.textContent))); i++) await wait(300);
+      await wait(1500); // страны досчитываются — список перерисовывается
+      const countries = [...P.querySelectorAll(".tk-country")].map((r) => r.textContent);
+      [...P.querySelectorAll(".tk-country")].find((r) => r.textContent.startsWith("Эстония"))?.click(); await wait(300);
+      const inCountry = [...P.querySelectorAll(".tk-year, .tk-month")].map((e) => e.textContent).join();
+      P.querySelector(".tk-country-back")?.click(); P.querySelector('.panel-btn[title="Разгруппировать"]')?.click(); await wait(300);
+      window.confirm = () => true;
+      for (const n of ["Бег 2025", "Бег 2026"]) { [...P.querySelectorAll(".home-line")].find((l) => l.textContent.includes(n))?.querySelector(".search-delete").click(); await wait(400); }
+      const { set } = await import(new URL("core/settings.js", location.href)); set("tracks.kindColors", null);
+      [...P.querySelectorAll(".tr-row")].find((r) => r.textContent.includes("Проверочный трек"))?.click(); await wait(1500);
+      return { ...window.__kc, inCountry, countries }; })()`);
+    check("треки: цвет вида активности — у всех треков этого вида (выбрали у одного бега — оба бега в списке этим цветом); список по годам и месяцам, и внутри страны",
+      kc.rows.length === 2 && kc.rows.every((c) => c === kc.want) && /^2026,Ноябрь,.*2025,Март/.test(kc.heads) && /2026,Ноябрь/.test(kc.inCountry) && /2025,Март/.test(kc.inCountry), JSON.stringify(kc));
     // график: точка бежит по треку
     const here = await run(`(() => { const r = document.querySelector(".tk-chart svg").getBoundingClientRect();
       document.querySelector(".tk-chart svg").dispatchEvent(new PointerEvent("pointermove", { clientX: r.left + r.width / 2, clientY: r.top + 20, bubbles: true }));

@@ -56,6 +56,10 @@ const SPLIT = toolIcon('<path d="M2 12h7M15 12h7" stroke="#3949ab" stroke-width=
 const MERGE = toolIcon('<path d="M2 8h6l4 4M2 16h6l4-4h10" stroke="#3949ab" stroke-width="2.5" stroke-linejoin="round"/>');
 const DRAW = toolIcon('<path d="M3 21l3.5-1 11-11-2.5-2.5-11 11L3 21z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 5.5l2.5-2.5 2.5 2.5L16.5 8" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>');
 const SEL_COLOR = "#ff6d00"; // выбранный кусок
+// цвет — у вида активности (Грегори 2026-12-29: «выбранный цвет для активности должен передаваться всем активностям
+// этого типа»): выбрали цвет у трека с видом — он у всех треков этого вида, и у новых; без вида — свой у трека
+const kindColor = (kind) => (kind && settings.get("tracks.kindColors")?.[kind]) || null;
+const colorOf = (t) => kindColor(t?.kind) || t?.color || COLOR;
 export { parseFile };
 
 // ---------- хранение: только на устройстве ----------
@@ -205,7 +209,7 @@ function toGpx(t) {
   const esc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
   const pt = ([lon, lat, ele, time]) => `<trkpt lat="${lat}" lon="${lon}">${ele != null ? `<ele>${ele}</ele>` : ""}${time ? `<time>${new Date(time).toISOString()}</time>` : ""}</trkpt>`;
   return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx xmlns="http://www.topografix.com/GPX/1/1" xmlns:atlas="https://gregory-gittools.github.io/atlas" version="1.1" creator="Atlas">`
-    + `<metadata><name>${esc(t.name)}</name>${t.color ? `<extensions><atlas:color>${t.color}</atlas:color></extensions>` : ""}</metadata>`
+    + `<metadata><name>${esc(t.name)}</name>${colorOf(t) !== COLOR ? `<extensions><atlas:color>${colorOf(t)}</atlas:color></extensions>` : ""}</metadata>`
     + `<trk><name>${esc(t.name)}</name>${t.note ? `<desc>${esc(t.note)}</desc>` : ""}${KIND_WORD[t.kind] ? `<type>${KIND_WORD[t.kind]}</type>` : ""}`
     + t.segs.map((s) => `<trkseg>${s.map(pt).join("")}</trkseg>`).join("") + "</trk></gpx>\n";
 }
@@ -245,7 +249,7 @@ let trackPhotos = []; // фото на открытом треке: { id, pt: [l
 let photoPick = null; // выбранный в ленте снимок (второе нажатие — галерея)
 const fc = (features) => ({ type: "FeatureCollection", features });
 const line = (t, open) => ({ type: "Feature", geometry: { type: "MultiLineString", coordinates: t.segs.map((s) => s.map((p) => [p[0], p[1]])) },
-  properties: { id: t.id, open: open ? 1 : 0, color: t.color || COLOR } });
+  properties: { id: t.id, open: open ? 1 : 0, color: colorOf(t) } });
 function lineData() {
   return fc([...index.map((x) => x.id), ...albumIndex.map((e) => e.key)].map((id) => tracks.get(id)).filter(Boolean).map((t) => line(t, t.id === openId)));
 }
@@ -457,6 +461,18 @@ const hhmm = (ms) => `${Math.floor(ms / 3600000)}:${String(Math.floor(ms / 60000
 const listSub = (x) => [x.total && hhmm(x.total), x.dist != null && km(x.dist), x.max && `${dec(x.max, 1)} км/ч`,
   x.weather && `${deg(x.weather.temp)}, ${dirName(x.weather.dir)} ${dec(x.weather.wind, 1)} м/с, ${x.weather.rain >= 0.05 ? `${dec(x.weather.rain, 1)} мм` : "—"}`].filter(Boolean);
 
+// список — по годам и месяцам всегда (Грегори 2026-12-29: «в любом случае, даже если группируется по странам»):
+// год — строкой, под ним месяцы; по порядку списка (новые или старые сверху), без даты — в конце
+const MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+function monthHeads(nodes) {
+  let year, month;
+  return (date) => {
+    const d = date ? new Date(date) : null, y = d ? d.getFullYear() : "", m = d ? d.getMonth() : -1;
+    if (y !== year) { year = y; month = undefined; nodes.push(h("div", "pb-sub tk-year", d ? String(y) : "Без даты")); }
+    if (d && m !== month) { month = m; nodes.push(h("div", "tk-month", MONTHS[m])); }
+  };
+}
+
 function renderList(query = searchText) {
   stopDrawing();
   trackPhotos = []; photoPick = null;
@@ -517,10 +533,12 @@ function renderList(query = searchText) {
   for (const x of list) if (!x.weather && tracks.get(x.id)?.weather) { x.weather = wxBrief(tracks.get(x.id).weather); more = true; }
   if (more) saveIndex();
   fillWeather();
+  const months = monthHeads(nodes);
   for (const x of list) {
+    months(x.date);
     const r = h("button", "tr-row");
     const icon = h("span", "tr-icon tk-icon");
-    if (x.color) icon.style.background = x.color;
+    if (colorOf(x) !== COLOR) icon.style.background = colorOf(x);
     icon.innerHTML = kindOf(x.kind) ? mdi(kindOf(x.kind)[2]) : trackIcon(18);
     const text = h("span", "tr-row-text");
     text.append(h("span", "tr-row-title", listTitle(x.name, x.kind)), h("span", "tr-row-sub", listSub(x).join(" · ")));
@@ -536,10 +554,12 @@ function renderList(query = searchText) {
   }
   // из альбомов — под своими, с названием альбома
   if (inAlbums.length) nodes.push(h("div", "pb-sub tk-section", "Из альбомов"));
+  const albumMonths = monthHeads(nodes);
   for (const e of inAlbums) {
     const t = tracks.get(e.key), r = h("button", "tr-row tk-album-row");
+    albumMonths(t?.date);
     const icon = h("span", "tr-icon tk-icon");
-    if (t?.color) icon.style.background = t.color;
+    if (colorOf(t) !== COLOR) icon.style.background = colorOf(t);
     icon.innerHTML = kindOf(t?.kind) ? mdi(kindOf(t.kind)[2]) : trackIcon(18);
     const text = h("span", "tr-row-text");
     text.append(h("span", "tr-row-title", listTitle(t?.name || e.name, t?.kind)), h("span", "tr-row-sub", [e.albumTitle, ...(t ? listSub({ ...brief(t), weather: t.weather }) : [])].join(" · ")));
@@ -816,12 +836,14 @@ function looks(t) {
 function colorRow(t, picked) {
   const colors = h("div", "tk-colors");
   for (const c of COLORS) {
-    const b = h("button", "tk-color" + ((t.color || COLOR) === c ? " on" : ""));
+    const b = h("button", "tk-color" + (colorOf(t) === c ? " on" : ""));
     b.style.background = c;
-    b.title = "Цвет трека на карте";
+    b.title = kindOf(t.kind) ? `Цвет: ${kindOf(t.kind)[1].toLowerCase()} — все треки` : "Цвет трека на карте";
     b.addEventListener("click", () => {
       t.color = c === COLOR ? undefined : c;
+      if (t.kind) settings.set("tracks.kindColors", { ...settings.get("tracks.kindColors"), [t.kind]: c });
       persist(t);
+      draw();
       for (const x of colors.children) x.classList.toggle("on", x === b);
       picked();
     });
@@ -836,7 +858,7 @@ let headTrack = null;
 function headKind(t) {
   headTrack = t;
   const k = kindOf(t.kind);
-  panel.setIcon(`<i class="tk-head-dot" style="background:${t.color || COLOR}">${k ? mdi(k[2], 20) : trackIcon(18)}</i>`);
+  panel.setIcon(`<i class="tk-head-dot" style="background:${colorOf(t)}">${k ? mdi(k[2], 20) : trackIcon(18)}</i>`);
   const title = panel.el.querySelector(".panel-title");
   title.title = `${k ? k[1] : "Вид активности"} — нажмите на значок, чтобы сменить вид и цвет`;
   if (title.dataset.kindHold) return;
