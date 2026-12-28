@@ -249,16 +249,36 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
       document.querySelector(".tk-head-dot").click(); const pick = document.querySelectorAll(".tk-color")[3], want = getComputedStyle(pick).backgroundColor; pick.click(); await wait(300);
       P.querySelector('.pb-btn[title="Ко всем трекам"]')?.click(); await wait(500);
       const rows = [...P.querySelectorAll(".home-line .tr-row")].filter((r) => /Бег/.test(r.textContent)).map((r) => getComputedStyle(r.querySelector(".tk-icon")).backgroundColor);
-      const heads = [...P.querySelectorAll(".tk-year, .tk-month")].map((e) => e.textContent).join();
-      window.__kc = { want, rows, heads }; return 1; })()`);
+      const heads = [...P.querySelectorAll(".tk-year, .tk-month")].map((e) => e.firstChild.textContent).join();
+      // свернуть: месяц — его треки скрыты, шапка со стрелкой и числом; год — и месяцы; «Свернуть все» / «Развернуть все»
+      const runs = () => [...P.querySelectorAll(".home-line .tr-row-title")].filter((t) => /Бег/.test(t.textContent)).length;
+      const g = (k) => P.querySelector('.tk-group[data-key="' + k + '"]');
+      const fold = { n: g("2026-11")?.querySelector(".tk-group-n").textContent, arrow: !!g("2026-11")?.querySelector("svg"),
+        tint: getComputedStyle(g("2026")).backgroundColor !== getComputedStyle(P.querySelector(".panel-body")).backgroundColor, all0: P.querySelector(".tk-shut-all")?.textContent };
+      g("2026-11").click(); await wait(200);
+      Object.assign(fold, { month: runs(), monthShut: g("2026-11").classList.contains("shut"), monthHead: !!g("2026-11") });
+      g("2026-11").click(); g("2025").click(); await wait(200);
+      Object.assign(fold, { year: runs(), yearMonths: !!g("2025-3") });
+      g("2025").click(); P.querySelector(".tk-shut-all").click(); await wait(200);
+      const allW = P.querySelector(".tk-shut-all").getBoundingClientRect().width;
+      Object.assign(fold, { all: runs(), allLabel: P.querySelector(".tk-shut-all").textContent, kept: JSON.stringify((await import(new URL("core/settings.js", location.href))).get("tracks.shut")) });
+      window.__kc = { want, rows, heads, fold }; return 1; })()`);
     await shot("99h-months");
+    const unfold = await run(`(async () => { const P = document.querySelector('[data-panel="tracks"]'), w0 = P.querySelector(".tk-shut-all").getBoundingClientRect().width;
+      P.querySelector(".tk-shut-all").click(); await new Promise((r) => setTimeout(r, 200));
+      return { runs: [...P.querySelectorAll(".home-line .tr-row-title")].filter((t) => /Бег/.test(t.textContent)).length, label: P.querySelector(".tk-shut-all").textContent,
+        same: Math.abs(P.querySelector(".tk-shut-all").getBoundingClientRect().width - w0) < 1 }; })()`);
+    check("треки: год и месяц сворачиваются (подсвечены, стрелка, число треков); «Свернуть все» — все годы, «Развернуть все» — всё, ширина кнопки та же; свёрнутое помнится",
+      await run(`(() => { const f = window.__kc.fold; return f.n === "1" && f.arrow && f.tint && f.all0 === "Свернуть все" && f.month === 1 && f.monthShut && f.monthHead
+        && f.year === 1 && !f.yearMonths && f.all === 0 && f.allLabel === "Развернуть все" && /2026/.test(f.kept); })()`) && unfold.runs === 2 && unfold.label === "Свернуть все" && unfold.same,
+      JSON.stringify({ fold: await run(`window.__kc.fold`), unfold }));
     const kc = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), P = document.querySelector('[data-panel="tracks"]');
       P.querySelector('.panel-btn[title="Сгруппировать по странам"]').click(); await wait(300);
       let c; for (let i = 0; i < 20 && !(c = [...P.querySelectorAll(".tk-country")].find((r) => /\(\d+\)$/.test(r.textContent))); i++) await wait(300);
       await wait(1500); // страны досчитываются — список перерисовывается
       const countries = [...P.querySelectorAll(".tk-country")].map((r) => r.textContent);
       [...P.querySelectorAll(".tk-country")].find((r) => r.textContent.startsWith("Эстония"))?.click(); await wait(300);
-      const inCountry = [...P.querySelectorAll(".tk-year, .tk-month")].map((e) => e.textContent).join();
+      const inCountry = [...P.querySelectorAll(".tk-year, .tk-month")].map((e) => e.firstChild.textContent).join();
       P.querySelector(".tk-country-back")?.click(); P.querySelector('.panel-btn[title="Разгруппировать"]')?.click(); await wait(300);
       window.confirm = () => true;
       for (const n of ["Бег 2025", "Бег 2026"]) { [...P.querySelectorAll(".home-line")].find((l) => l.textContent.includes(n))?.querySelector(".search-delete").click(); await wait(400); }

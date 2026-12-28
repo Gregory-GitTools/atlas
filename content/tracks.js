@@ -462,15 +462,48 @@ const listSub = (x) => [x.total && hhmm(x.total), x.dist != null && km(x.dist), 
   x.weather && `${deg(x.weather.temp)}, ${dirName(x.weather.dir)} ${dec(x.weather.wind, 1)} м/с, ${x.weather.rain >= 0.05 ? `${dec(x.weather.rain, 1)} мм` : "—"}`].filter(Boolean);
 
 // список — по годам и месяцам всегда (Грегори 2026-12-29: «в любом случае, даже если группируется по странам»):
-// год — строкой, под ним месяцы; по порядку списка (новые или старые сверху), без даты — в конце
+// год — строкой, под ним месяцы; по порядку списка (новые или старые сверху), без даты — в конце. Год и месяц
+// сворачиваются (стрелка, число треков; «чуть подсвети»), сверху — «Свернуть все» / «Развернуть все»; свёрнутое
+// помнится (tracks.shut: «2026», «2026-11», у «Из альбомов» — с «a:»)
 const MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
-function monthHeads(nodes) {
+const CHEVRON = svg("M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z", 20);
+let shut = new Set(settings.get("tracks.shut") || []);
+const saveShut = () => settings.set("tracks.shut", shut.size ? [...shut] : null);
+const ymKeys = (date, pre) => {
+  const d = date ? new Date(date) : null;
+  return d ? [`${pre}${d.getFullYear()}`, `${pre}${d.getFullYear()}-${d.getMonth() + 1}`] : [`${pre}none`, null];
+};
+// шапки годов и месяцев в nodes; вернёт для трека — свёрнут ли он
+function monthHeads(nodes, dates, pre = "") {
+  const n = new Map();
+  for (const d of dates) for (const k of ymKeys(d, pre)) if (k) n.set(k, (n.get(k) || 0) + 1);
   let year, month;
-  return (date) => {
-    const d = date ? new Date(date) : null, y = d ? d.getFullYear() : "", m = d ? d.getMonth() : -1;
-    if (y !== year) { year = y; month = undefined; nodes.push(h("div", "pb-sub tk-year", d ? String(y) : "Без даты")); }
-    if (d && m !== month) { month = m; nodes.push(h("div", "tk-month", MONTHS[m])); }
+  const head = (cls, key, label) => {
+    const b = h("button", `tk-group ${cls}${shut.has(key) ? " shut" : ""}`);
+    b.type = "button";
+    b.dataset.key = key;
+    b.innerHTML = `<span></span><span class="tk-group-n"></span>${CHEVRON}`;
+    b.firstChild.textContent = label;
+    b.children[1].textContent = String(n.get(key));
+    b.title = shut.has(key) ? "Развернуть" : "Свернуть";
+    b.addEventListener("click", () => { if (shut.has(key)) shut.delete(key); else shut.add(key); saveShut(); renderList(); });
+    nodes.push(b);
   };
+  return (date) => {
+    const d = date ? new Date(date) : null, [yk, mk] = ymKeys(date, pre);
+    if (yk !== year) { year = yk; month = undefined; head("tk-year", yk, d ? String(d.getFullYear()) : "Без даты"); }
+    if (shut.has(yk)) return true;
+    if (mk && mk !== month) { month = mk; head("tk-month", mk, MONTHS[d.getMonth()]); }
+    return !!mk && shut.has(mk);
+  };
+}
+// «Свернуть все» — все годы; «Развернуть все» — всё
+function shutAllButton(keys) {
+  const all = keys.length && keys.every((k) => shut.has(k));
+  const b = h("button", "text-btn tk-shut-all", all ? "Развернуть все" : "Свернуть все");
+  b.type = "button";
+  b.addEventListener("click", () => { shut = all ? new Set() : new Set([...shut, ...keys]); saveShut(); renderList(); });
+  return b;
 }
 
 function renderList(query = searchText) {
@@ -533,9 +566,11 @@ function renderList(query = searchText) {
   for (const x of list) if (!x.weather && tracks.get(x.id)?.weather) { x.weather = wxBrief(tracks.get(x.id).weather); more = true; }
   if (more) saveIndex();
   fillWeather();
-  const months = monthHeads(nodes);
+  const years = [...new Set([...list.map((x) => ymKeys(x.date, "")[0]), ...inAlbums.map((e) => ymKeys(tracks.get(e.key)?.date, "a:")[0])])];
+  if (years.length) nodes.push(shutAllButton(years));
+  const months = monthHeads(nodes, list.map((x) => x.date));
   for (const x of list) {
-    months(x.date);
+    if (months(x.date)) continue;
     const r = h("button", "tr-row");
     const icon = h("span", "tr-icon tk-icon");
     if (colorOf(x) !== COLOR) icon.style.background = colorOf(x);
@@ -554,10 +589,10 @@ function renderList(query = searchText) {
   }
   // из альбомов — под своими, с названием альбома
   if (inAlbums.length) nodes.push(h("div", "pb-sub tk-section", "Из альбомов"));
-  const albumMonths = monthHeads(nodes);
+  const albumMonths = monthHeads(nodes, inAlbums.map((e) => tracks.get(e.key)?.date), "a:");
   for (const e of inAlbums) {
     const t = tracks.get(e.key), r = h("button", "tr-row tk-album-row");
-    albumMonths(t?.date);
+    if (albumMonths(t?.date)) continue;
     const icon = h("span", "tr-icon tk-icon");
     if (colorOf(t) !== COLOR) icon.style.background = colorOf(t);
     icon.innerHTML = kindOf(t?.kind) ? mdi(kindOf(t.kind)[2]) : trackIcon(18);
