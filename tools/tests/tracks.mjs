@@ -93,6 +93,7 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
     // (20 м) — приближение ближе прежнего (до шкалы «50 м»); у своего трека в списке — крестик «удалить»
     {
       const P = `document.querySelector('[data-panel="tracks"]')`;
+      const EXPAND = `{ let g; for (let i = 0; i < 60 && (g = ${P}.querySelector(".tk-group.shut")); i++) g.click(); }`;
       const vis = `[...${P}.querySelectorAll(".panel-head .panel-btn")].filter((b) => !b.hidden).map((b) => b.title)`;
       const inTrack = await run(vis);
       let pts = ""; for (let i = 0; i < 20; i++) pts += `<trkpt lat="${(59.43 + i * 0.000008).toFixed(6)}" lon="${(24.8 + i * 0.000005).toFixed(6)}"><ele>70</ele><time>${new Date(Date.UTC(2026, 10, 22, 7, 15, i * 3)).toISOString()}</time></trkpt>`;
@@ -101,6 +102,16 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
       const zoom = await run(`atlas.map.getZoom()`);
       await run(`${P}.querySelector('.pb-btn[title="Ко всем трекам"]').click(); true`);
       await sleep(400);
+      // по умолчанию всё свёрнуто, развернули год — месяцы свёрнуты (Грегори 2026-12-29); «Свернуть все» нет
+      const shut0 = await run(`(() => { const P = ${P}, g = [...P.querySelectorAll(".tk-group")], rows = () => P.querySelectorAll(".home-line .tr-row-title").length;
+        const r = { heads: g.length, allShut: g.every((x) => x.classList.contains("shut")), months: P.querySelectorAll(".tk-month").length, rows: rows(), all: !!P.querySelector(".tk-shut-all") };
+        P.querySelector(".tk-year").click();
+        const m = [...P.querySelectorAll(".tk-month")];
+        Object.assign(r, { yearMonths: m.length, monthsShut: m.every((x) => x.classList.contains("shut")), yearRows: rows() });
+        ${EXPAND}
+        r.open = rows(); return r; })()`);
+      check("треки: открыли список — годы свёрнуты; развернули год — его месяцы свёрнуты; кнопки «Свернуть все» нет",
+        shut0.heads >= 1 && shut0.allShut && !shut0.months && !shut0.rows && !shut0.all && shut0.yearMonths >= 1 && shut0.monthsShut && !shut0.yearRows && shut0.open === 2, JSON.stringify(shut0));
       const list = await run(`(async () => { const ex = await ${ts}.exportAll();
         return { btns: ${vis}, dels: ${P}.querySelectorAll(".home-line .search-delete").length, trk: (ex.match(/<trk>/g) || []).length, names: ["Проверочный трек", "Короткий"].every((n) => ex.includes(n)) }; })()`);
       const tkRows = `[...${P}.querySelectorAll(".home-line .tr-row-title")].map((t) => t.textContent)`;
@@ -162,6 +173,8 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
         const btn = (t) => [...${P}.querySelectorAll(".home-row")].find((r) => r.textContent === t);
         try {
           const ts = atlas.modules().find((m) => m.id === "content/tracks"), n0 = ts.stats().tracks;
+          const settings = await import(new URL("core/settings.js", location.href));
+          settings.set("tracks.kindColors", { run: "#43a047" });
           // кнопки шапки в одну строку и внутри окна, название видно; «Сохранить», «Скачать» — последними строками списка
           const pr = ${P}.getBoundingClientRect(), hb = [...${P}.querySelectorAll(".panel-head .panel-btn")].filter((b) => !b.hidden).map((b) => b.getBoundingClientRect());
           const fit = hb.every((r) => r.left >= pr.left - 1 && r.right <= pr.right + 1 && Math.abs(r.top - hb[0].top) < 2) && ${P}.querySelector(".panel-title").getBoundingClientRect().width > 40
@@ -183,6 +196,7 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
           btn("Сохранить на GitHub").click();
           await wait(1500);
           const again = G.puts;
+          const colorsUp = G.trees[G.commits[G.head]].some((x) => x.path === "kind-colors.json");
           // «другое устройство»: новый трек и заметка у нашего
           const own = files()[0], mine = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(G.blobs[own.sha]), (c) => c.charCodeAt(0))));
           const id = mine.track.id;
@@ -191,12 +205,19 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
           const segs = [[[24.8, 59.43, 5, Date.UTC(2026, 11, 1, 9)], [24.81, 59.43, 5, Date.UTC(2026, 11, 1, 9, 5)]]];
           await remoteAdd("zz1", { entry: { id: "zz1", name: "С другого устройства", date: segs[0][0][3], dist: 570, total: 300000, max: 7, kind: "walk", note: "" },
             track: { id: "zz1", name: "С другого устройства", date: segs[0][0][3], segs, kind: "walk", note: "" } });
+          // и цвет вида «ходьба» — с того устройства
+          { const b = enc(JSON.stringify({ walk: "#8e24aa" })), h = await sha(b); G.blobs[h] = b64(b);
+            const t = "t" + ++G.n, c = "c" + ++G.n; G.trees[t] = [...G.trees[G.commits[G.head]].filter((x) => x.path !== "kind-colors.json"), { path: "kind-colors.json", type: "blob", sha: h }]; G.commits[c] = t; G.head = c; }
+
           btn("Скачать с GitHub").click();
           for (let i = 0; i < 40 && ts.stats().tracks === n0; i++) await wait(200);
           await wait(500);
+          ${EXPAND}
           const idx = await cacheGet("tracks/index");
           const down = { n: ts.stats().tracks - n0, note: idx.find((x) => x.id === id)?.note, trackNote: (await cacheGet("tracks/" + id))?.note,
-            row: [...${P}.querySelectorAll(".home-line .tr-row-title")].some((t) => /С другого|01\\.12/.test(t.textContent)), files: files().length };
+            row: [...${P}.querySelectorAll(".home-line .tr-row-title")].some((t) => /С другого|01\\.12/.test(t.textContent)), files: files().length,
+            colors: JSON.stringify(settings.get("tracks.kindColors")) };
+          settings.set("tracks.kindColors", null);
           // удалить с устройства — на GitHub остаётся
           window.confirm = () => true;
           const dels = [...${P}.querySelectorAll(".home-line")].filter((l) => l.querySelector(".tr-row-sub")), line = dels.find((l) => !l.textContent.includes("Проверочный трек") && l.querySelector(".search-delete"));
@@ -204,15 +225,15 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
           await wait(500);
           btn("Сохранить на GitHub").click();
           await wait(1500);
-          return { fit, up, again, down, left: files().length, n: ts.stats().tracks - n0, auth: G.auth.slice(0, 2) };
+          return { fit, up, again, colorsUp, down, left: files().length, n: ts.stats().tracks - n0, auth: G.auth.slice(0, 2) };
         } finally {
           window.fetch = realFetch;
           await (await import(new URL("content/track-sync.js", location.href))).setToken(null); await cacheSet("github/synced", null);
         }
       })()`);
-      check("треки: в конце списка «Сохранить на GitHub» — ключ — полем в списке, один раз (со ссылкой на страницу ключей; не принят — поле снова), трек одним коммитом, без изменений — не коммитит; «Скачать с GitHub» — новый трек добавлен, изменённый обновлён; удалённый на устройстве на GitHub остаётся",
+      check("треки: в конце списка «Сохранить на GitHub» — ключ — полем в списке, один раз (со ссылкой на страницу ключей; не принят — поле снова), трек одним коммитом, без изменений — не коммитит; «Скачать с GitHub» — новый трек добавлен, изменённый обновлён, цвета видов приехали (свои остались); удалённый на устройстве на GitHub остаётся",
         sync.fit && /один раз/.test(sync.up.f1?.head) && /не принял/.test(sync.up.f2?.head) && /personal-access-tokens/.test(sync.up.f1.link) && sync.up.f1.steps === 5 && sync.up.f1.inPanel && sync.up.gone && sync.up.files === 1 && sync.up.puts === 1 && sync.up.token === "github_pat_good" && sync.again === 1
-        && sync.down.n === 1 && sync.down.note === "с GitHub" && sync.down.trackNote === "с GitHub" && sync.down.row && sync.down.files === 2 && sync.left === 2 && sync.n === 0,
+        && sync.down.n === 1 && sync.down.note === "с GitHub" && sync.down.trackNote === "с GitHub" && sync.down.row && sync.down.files === 2 && sync.colorsUp && sync.down.colors === '{"run":"#43a047","walk":"#8e24aa"}' && sync.left === 2 && sync.n === 0,
         JSON.stringify(sync));
       await run(`[...${P}.querySelectorAll(".home-row")].find((r) => r.textContent === "Сохранить на GitHub").click(); true`);
       await sleep(800);
@@ -248,38 +269,37 @@ export default async function ({ PHONE, acts, back, check, closeLayers, empty, e
       await ts.addText("b.gpx", gpx(2026, 10)); await wait(800);
       document.querySelector(".tk-head-dot").click(); const pick = document.querySelectorAll(".tk-color")[3], want = getComputedStyle(pick).backgroundColor; pick.click(); await wait(300);
       P.querySelector('.pb-btn[title="Ко всем трекам"]')?.click(); await wait(500);
+      { let g; for (let i = 0; i < 60 && (g = P.querySelector(".tk-group.shut")); i++) g.click(); }
       const rows = [...P.querySelectorAll(".home-line .tr-row")].filter((r) => /Бег/.test(r.textContent)).map((r) => getComputedStyle(r.querySelector(".tk-icon")).backgroundColor);
       const heads = [...P.querySelectorAll(".tk-year, .tk-month")].map((e) => e.firstChild.textContent).join();
-      // свернуть: месяц — его треки скрыты, шапка со стрелкой и числом; год — и месяцы; «Свернуть все» / «Развернуть все»
+      // свернуть: месяц — его треки скрыты, шапка со стрелкой и числом; год — и месяцы; открыли снова — всё свёрнуто
       const runs = () => [...P.querySelectorAll(".home-line .tr-row-title")].filter((t) => /Бег/.test(t.textContent)).length;
       const g = (k) => P.querySelector('.tk-group[data-key="' + k + '"]');
       const fold = { n: g("2026-11")?.querySelector(".tk-group-n").textContent, arrow: !!g("2026-11")?.querySelector("svg"),
-        tint: getComputedStyle(g("2026")).backgroundColor !== getComputedStyle(P.querySelector(".panel-body")).backgroundColor, all0: P.querySelector(".tk-shut-all")?.textContent };
+        tint: getComputedStyle(g("2026")).backgroundColor !== getComputedStyle(P.querySelector(".panel-body")).backgroundColor };
       g("2026-11").click(); await wait(200);
       Object.assign(fold, { month: runs(), monthShut: g("2026-11").classList.contains("shut"), monthHead: !!g("2026-11") });
       g("2026-11").click(); g("2025").click(); await wait(200);
       Object.assign(fold, { year: runs(), yearMonths: !!g("2025-3") });
-      g("2025").click(); P.querySelector(".tk-shut-all").click(); await wait(200);
-      const allW = P.querySelector(".tk-shut-all").getBoundingClientRect().width;
-      Object.assign(fold, { all: runs(), allLabel: P.querySelector(".tk-shut-all").textContent, kept: JSON.stringify((await import(new URL("core/settings.js", location.href))).get("tracks.shut")) });
+      g("2025").click(); await wait(200);
+      await atlas.modules().find((m) => m.id === "content/tracks").column.home(atlas.ctx); await wait(500);
+      Object.assign(fold, { reopen: runs(), reopenShut: [...P.querySelectorAll(".tk-group")].every((x) => x.classList.contains("shut")), reopenMonths: P.querySelectorAll(".tk-month").length });
       window.__kc = { want, rows, heads, fold }; return 1; })()`);
     await shot("99h-months");
-    const unfold = await run(`(async () => { const P = document.querySelector('[data-panel="tracks"]'), w0 = P.querySelector(".tk-shut-all").getBoundingClientRect().width;
-      P.querySelector(".tk-shut-all").click(); await new Promise((r) => setTimeout(r, 200));
-      return { runs: [...P.querySelectorAll(".home-line .tr-row-title")].filter((t) => /Бег/.test(t.textContent)).length, label: P.querySelector(".tk-shut-all").textContent,
-        same: Math.abs(P.querySelector(".tk-shut-all").getBoundingClientRect().width - w0) < 1 }; })()`);
-    check("треки: год и месяц сворачиваются (подсвечены, стрелка, число треков); «Свернуть все» — все годы, «Развернуть все» — всё, ширина кнопки та же; свёрнутое помнится",
-      await run(`(() => { const f = window.__kc.fold; return f.n === "1" && f.arrow && f.tint && f.all0 === "Свернуть все" && f.month === 1 && f.monthShut && f.monthHead
-        && f.year === 1 && !f.yearMonths && f.all === 0 && f.allLabel === "Развернуть все" && /2026/.test(f.kept); })()`) && unfold.runs === 2 && unfold.label === "Свернуть все" && unfold.same,
-      JSON.stringify({ fold: await run(`window.__kc.fold`), unfold }));
+    check("треки: год и месяц сворачиваются (подсвечены, стрелка, число треков); открыли «Мои треки» снова — всё свёрнуто",
+      await run(`(() => { const f = window.__kc.fold; return f.n === "1" && f.arrow && f.tint && f.month === 1 && f.monthShut && f.monthHead
+        && f.year === 1 && !f.yearMonths && f.reopen === 0 && f.reopenShut && f.reopenMonths === 0; })()`), JSON.stringify(await run(`window.__kc.fold`)));
     const kc = await run(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), P = document.querySelector('[data-panel="tracks"]');
+      { let g; for (let i = 0; i < 60 && (g = P.querySelector(".tk-group.shut")); i++) g.click(); }
       P.querySelector('.panel-btn[title="Сгруппировать по странам"]').click(); await wait(300);
       let c; for (let i = 0; i < 20 && !(c = [...P.querySelectorAll(".tk-country")].find((r) => /\(\d+\)$/.test(r.textContent))); i++) await wait(300);
       await wait(1500); // страны досчитываются — список перерисовывается
       const countries = [...P.querySelectorAll(".tk-country")].map((r) => r.textContent);
       [...P.querySelectorAll(".tk-country")].find((r) => r.textContent.startsWith("Эстония"))?.click(); await wait(300);
+      { let g; for (let i = 0; i < 60 && (g = P.querySelector(".tk-group.shut")); i++) g.click(); }
       const inCountry = [...P.querySelectorAll(".tk-year, .tk-month")].map((e) => e.firstChild.textContent).join();
       P.querySelector(".tk-country-back")?.click(); P.querySelector('.panel-btn[title="Разгруппировать"]')?.click(); await wait(300);
+      { let g; for (let i = 0; i < 60 && (g = P.querySelector(".tk-group.shut")); i++) g.click(); }
       window.confirm = () => true;
       for (const n of ["Бег 2025", "Бег 2026"]) { [...P.querySelectorAll(".home-line")].find((l) => l.textContent.includes(n))?.querySelector(".search-delete").click(); await wait(400); }
       const { set } = await import(new URL("core/settings.js", location.href)); set("tracks.kindColors", null);

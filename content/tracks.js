@@ -416,10 +416,11 @@ function tokenForm(job, again) {
 }
 const syncUpNow = sync(async () => {
   const own = (await Promise.all(index.map(async (entry) => ({ entry, track: await getTrack(entry.id) })))).filter((x) => x.track && !x.track.album);
+  const colors = settings.get("tracks.kindColors") || null;
   // своих треков нет — и ключ не нужен (Грегори 2026-12-29: на пустом устройстве «поле для ключа не вижу» — был ключ,
   // и мелькнуло «на GitHub уже всё есть»); треки с другого устройства — «Скачать с GitHub»
-  if (!own.length) { say("На этом устройстве своих треков нет — сохранять нечего. Треки с другого устройства — «Скачать с GitHub»"); return; }
-  await syncUp(own, say);
+  if (!own.length && !colors) { say("На этом устройстве своих треков нет — сохранять нечего. Треки с другого устройства — «Скачать с GitHub»"); return; }
+  await syncUp(own, say, colors);
 });
 const syncDownNow = sync(async () => {
   const n = await syncDown((id) => index.some((x) => x.id === id), async ({ entry, track }, isNew) => {
@@ -428,7 +429,7 @@ const syncDownNow = sync(async () => {
     await cacheSet(`tracks/${track.id}`, track);
     const x = { ...entry, id: track.id };
     if (isNew) index.push(x); else Object.assign(index.find((y) => y.id === track.id), x);
-  }, say);
+  }, say, (colors) => settings.set("tracks.kindColors", { ...settings.get("tracks.kindColors"), ...colors }));
   if (!n) return;
   saveIndex();
   if (shown) draw();
@@ -463,12 +464,13 @@ const listSub = (x) => [x.total && hhmm(x.total), x.dist != null && km(x.dist), 
 
 // список — по годам и месяцам всегда (Грегори 2026-12-29: «в любом случае, даже если группируется по странам»):
 // год — строкой, под ним месяцы; по порядку списка (новые или старые сверху), без даты — в конце. Год и месяц
-// сворачиваются (стрелка, число треков; «чуть подсвети»), сверху — «Свернуть все» / «Развернуть все»; свёрнутое
-// помнится (tracks.shut: «2026», «2026-11», у «Из альбомов» — с «a:»)
+// сворачиваются (стрелка, число треков; «чуть подсвети»). Открыли окно — всё свёрнуто, развернули год — его месяцы
+// свёрнуты (Грегори 2026-12-29; «Свернуть все» убрана — «совсем не в стиле»); раскрытое — в opened, до закрытия окна
+// («2026», «2026-11», у «Из альбомов» — с «a:»)
 const MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 const CHEVRON = svg("M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z", 20);
-let shut = new Set(settings.get("tracks.shut") || []);
-const saveShut = () => settings.set("tracks.shut", shut.size ? [...shut] : null);
+let opened = new Set();
+const isShut = (key) => !opened.has(key);
 const ymKeys = (date, pre) => {
   const d = date ? new Date(date) : null;
   return d ? [`${pre}${d.getFullYear()}`, `${pre}${d.getFullYear()}-${d.getMonth() + 1}`] : [`${pre}none`, null];
@@ -479,33 +481,24 @@ function monthHeads(nodes, dates, pre = "") {
   for (const d of dates) for (const k of ymKeys(d, pre)) if (k) n.set(k, (n.get(k) || 0) + 1);
   let year, month;
   const head = (cls, key, label) => {
-    const b = h("button", `tk-group ${cls}${shut.has(key) ? " shut" : ""}`);
+    const b = h("button", `tk-group ${cls}${isShut(key) ? " shut" : ""}`);
     b.type = "button";
     b.dataset.key = key;
     b.innerHTML = `<span></span><span class="tk-group-n"></span>${CHEVRON}`;
     b.firstChild.textContent = label;
     b.children[1].textContent = String(n.get(key));
-    b.title = shut.has(key) ? "Развернуть" : "Свернуть";
-    b.addEventListener("click", () => { if (shut.has(key)) shut.delete(key); else shut.add(key); saveShut(); renderList(); });
+    b.title = isShut(key) ? "Развернуть" : "Свернуть";
+    b.addEventListener("click", () => { if (opened.has(key)) opened.delete(key); else opened.add(key); renderList(); });
     nodes.push(b);
   };
   return (date) => {
     const d = date ? new Date(date) : null, [yk, mk] = ymKeys(date, pre);
     if (yk !== year) { year = yk; month = undefined; head("tk-year", yk, d ? String(d.getFullYear()) : "Без даты"); }
-    if (shut.has(yk)) return true;
+    if (isShut(yk)) return true;
     if (mk && mk !== month) { month = mk; head("tk-month", mk, MONTHS[d.getMonth()]); }
-    return !!mk && shut.has(mk);
+    return !!mk && isShut(mk);
   };
 }
-// «Свернуть все» — все годы; «Развернуть все» — всё
-function shutAllButton(keys) {
-  const all = keys.length && keys.every((k) => shut.has(k));
-  const b = h("button", "text-btn tk-shut-all", all ? "Развернуть все" : "Свернуть все");
-  b.type = "button";
-  b.addEventListener("click", () => { shut = all ? new Set() : new Set([...shut, ...keys]); saveShut(); renderList(); });
-  return b;
-}
-
 function renderList(query = searchText) {
   stopDrawing();
   trackPhotos = []; photoPick = null;
@@ -566,8 +559,6 @@ function renderList(query = searchText) {
   for (const x of list) if (!x.weather && tracks.get(x.id)?.weather) { x.weather = wxBrief(tracks.get(x.id).weather); more = true; }
   if (more) saveIndex();
   fillWeather();
-  const years = [...new Set([...list.map((x) => ymKeys(x.date, "")[0]), ...inAlbums.map((e) => ymKeys(tracks.get(e.key)?.date, "a:")[0])])];
-  if (years.length) nodes.push(shutAllButton(years));
   const months = monthHeads(nodes, list.map((x) => x.date));
   for (const x of list) {
     if (months(x.date)) continue;
@@ -1467,6 +1458,7 @@ async function openPanel() {
   await load();
   // треки из папок со снимками — «Мои альбомы» обходят папки (один раз; дальше сообщают сами)
   if (!albumsAsked) { albumsAsked = true; emit("album-tracks-wanted", { ctx }); }
+  opened = new Set(); // открыли окно — всё свёрнуто
   renderList("");
   panel.open();
   setSearchMode(MODE);

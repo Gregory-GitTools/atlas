@@ -63,14 +63,6 @@
   transform: none;
 }
 
-/* «Свернуть все» / «Развернуть все» — над списком справа, ширина одна (без прыжков) */
-.tk-shut-all {
-  display: block;
-  min-width: 150px;
-  margin: 2px 0 0 auto;
-  text-align: center;
-}
-
 /* альбомы трека: папка трека и альбомы его снимков — строками (Грегори 2026-11-27) */
 .tk-albums {
   display: flex;
