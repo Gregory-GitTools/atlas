@@ -773,8 +773,9 @@ async function showSlides(point) {
     const s = slides[i % slides.length];
     const back = front === a ? b : a;
     i++;
-    // свой снимок — картинку даёт «Мои альбомы» по одной, когда нужна (файл с диска)
-    const url = typeof s.url === "function" ? (s.src ||= await s.url().catch(() => "")) : s.url;
+    // свой снимок — картинку даёт «Мои альбомы» по одной, когда нужна (файл с диска); не запоминать:
+    // альбомы держат только последние крупные снимки, прежний адрес уже недействителен
+    const url = typeof s.url === "function" ? await s.url().catch(() => "") : s.url;
     if (token !== slideToken || !url) return;
     back.onload = () => { back.classList.add("on"); front.classList.remove("on"); front = back; };
     back.src = url;

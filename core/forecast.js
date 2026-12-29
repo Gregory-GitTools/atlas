@@ -263,7 +263,7 @@ const name = el("div", "wx-bar-name", "", top);
 const layerBtns = LAYERS.map(([id, title]) => {
   const b = btn("wx-bar-btn wx-bar-layer", `${title} на карте`, "");
   b.dataset.id = id;
-  b.addEventListener("click", () => { const m = modules().find((x) => x.id === id); if (m && ctx) toggle(id, ctx, !m.active, { by: "forecast" }); });
+  b.addEventListener("click", () => { const m = modules().find((x) => x.id === id); if (m && ctx) toggle(id, ctx, !m.active, { by: "forecast" }).catch(() => ctx.status(`«${m.title}» не включился`)); });
   top.append(b);
   return b;
 });

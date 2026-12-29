@@ -21,19 +21,19 @@ import { setSearchMode, searchMode } from "../core/search.js";
 import { cacheGet, cacheSet, cacheDelete } from "../core/storage.js";
 import { claimLayers, captureClicks, track as keepPopup } from "../core/popups.js";
 import * as settings from "../core/settings.js";
+import { boundsOf } from "../core/util.js";
+import { SRC } from "../core/credits.js";
 import { openGalleryWith } from "../core/photo-strip.js";
 import { countryAt } from "../core/borders.js";
 import { flagUrl } from "../core/flags.js";
 import { dirName } from "../core/forecast.js";
 import { saveFile } from "../core/save-file.js";
-import { COLOR, COLORS, clock, day, dec, hm, kindFromFile, km, meters, parseFile, stats } from "./track-file.js";
-import { skiStats, splits, laps, mmss, chart, fmt, num, unit, nextUnit, resetUnits, unitChanged } from "./track-chart.js";
+import { COLOR, COLORS, clock, day, dec, km, meters, parseFile, stats } from "./track-file.js";
+import { skiStats, splits, laps, chart, fmt, num, unit, nextUnit, resetUnits, unitChanged } from "./track-chart.js";
 import { recSetup, recInit, recPoll, recRows, recDebug } from "./track-rec.js";
 import { syncUp, syncDown, setToken, NeedToken, TOKEN_PAGE } from "./track-sync.js";
 
 const svg = (d, size = 24) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path d="${d}"/></svg>`;
-// линия трека между двумя точками
-const TRACK_D = "M6 3a3 3 0 0 0-1 5.83V12a4 4 0 0 0 4 4h6a2 2 0 0 1 2 2v.17A3 3 0 1 0 19 18a4 4 0 0 0-4-4H9a2 2 0 0 1-2-2V8.83A3 3 0 0 0 6 3zm0 2a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm12 12a1 1 0 1 1 0 2 1 1 0 0 1 0-2z";
 const ICON = trackIcon();
 const ICON_SMALL = trackIcon(18);
 const OPEN_ICON = svg(PLUS_D);
@@ -60,7 +60,6 @@ const SEL_COLOR = "#ff6d00"; // выбранный кусок
 // этого типа»): выбрали цвет у трека с видом — он у всех треков этого вида, и у новых; без вида — свой у трека
 const kindColor = (kind) => (kind && settings.get("tracks.kindColors")?.[kind]) || null;
 const colorOf = (t) => kindColor(t?.kind) || t?.color || COLOR;
-export { parseFile };
 
 // ---------- хранение: только на устройстве ----------
 let index = []; // [{ id, name, date, dist }] — список без точек
@@ -330,11 +329,15 @@ function draw() {
   ctx.map.getSource("tracks-lift")?.setData(liftData());
   ctx.map.getSource("tracks-photos")?.setData(photoData());
 }
+// mapSeq: закрыли окно, пока треки читались, — на карту их не выводить
+let mapSeq = 0;
 async function showOnMap(on) {
   if (!ctx) return;
+  const seq = ++mapSeq;
   if (on) {
     await load();
     await Promise.all([...index.map((x) => x.id), ...albumIndex.map((e) => e.key)].map((id) => getTrack(id)));
+    if (seq !== mapSeq) return;
     shown = true;
     addLayers();
     draw();
@@ -347,10 +350,9 @@ async function showOnMap(on) {
 // открыли трек — он весь на экране; короткий — не ближе шкалы «50 м» (Грегори 2026-11-22). Навигация включена —
 // карта за мной не уходит (nav-look), иначе она сразу возвращалась ко мне и приближения не было видно
 function fit(t) {
-  const all = t.segs.flat(), lng = all.map((p) => p[0]), lat = all.map((p) => p[1]);
   const phone = innerWidth <= 600;
   emit("nav-look");
-  ctx.map.fitBounds([[Math.min(...lng), Math.min(...lat)], [Math.max(...lng), Math.max(...lat)]],
+  ctx.map.fitBounds(boundsOf(t.segs.flat()),
     { padding: phone ? { top: innerHeight * 0.6, bottom: 110, left: 30, right: 30 } : { top: 80, bottom: 110, left: 440, right: 90 }, maxZoom: 18, pitch: 0, duration: 1500 });
 }
 
@@ -501,6 +503,8 @@ function monthHeads(nodes, dates, pre = "") {
 }
 function renderList(query = searchText) {
   stopDrawing();
+  // карта — заново, только если на ней было открытое (трек, точка, кусок); буква поиска и раскрытый год её не меняют
+  const marked = openId || hoverPt || selPiece || liftPieces || spikePts.length || trackPhotos.length;
   trackPhotos = []; photoPick = null;
   spikePts = [];
   liftPieces = null;
@@ -508,7 +512,7 @@ function renderList(query = searchText) {
   hoverPt = null;
   selPiece = null;
   searchText = query;
-  draw();
+  if (marked) draw();
   const q = query.toLowerCase();
   let list = index.filter((x) => !q || [x.name, day(x.date), x.note].join(" ").toLowerCase().includes(q)).sort((a, b) => byDate(a.date, b.date));
   panel.setTitle(q ? "Найденные треки" : "Мои треки");
@@ -1509,6 +1513,7 @@ register({
   kind: "content",
   title: "Мои треки",
   tone: "track",
+  credits: [SRC.meteo],
   sends: "место и часы трека — погода во время трека (Open-Meteo); свои треки — в ваш закрытый репозиторий GitHub, только по кнопке «Сохранить на GitHub»",
   hint: "Свои треки из Sports Tracker и других программ: на карте, расстояние, время, высота",
   icon: ICON,

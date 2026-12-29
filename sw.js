@@ -31,7 +31,9 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(
       (async () => {
         const net = fetch(req, { cache: "no-cache" }).then((res) => {
-          if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+          // страница — без ?параметров (gallery.html?t=…, viewer.html?id=…): одна копия, кэш не растёт
+          const key = req.mode === "navigate" ? url.origin + url.pathname : req;
+          if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(key, copy)); }
           return res;
         });
         const kept = async () => (await caches.match(req)) || (req.mode === "navigate" && (await caches.match(req, { ignoreSearch: true })));

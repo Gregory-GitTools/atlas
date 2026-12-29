@@ -78,6 +78,8 @@ export function installSection() {
     prompt = null;
     update();
   });
+  for (const fn of waiting) if (!fn.box.isConnected) waiting.delete(fn);
+  update.box = box;
   waiting.add(update);
   update();
 

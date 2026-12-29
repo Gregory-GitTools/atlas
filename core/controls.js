@@ -725,8 +725,10 @@ export function addStars(map) {
     }
   };
   let last = 0;
+  // близко к земле небо закрыто картой — мерцание не рисуется (12 000 звёзд 30 раз в секунду — батарея телефона)
+  const covered = () => map.getZoom() >= 7 && map.getPitch() <= 50;
   const frame = (now) => {
-    if (map.isMoving() || (!calm.matches && now - last > 33)) { last = now; draw(); }
+    if (map.isMoving() || (!calm.matches && now - last > 33 && !covered())) { last = now; draw(); }
     requestAnimationFrame(frame);
   };
   map.on("load", draw);

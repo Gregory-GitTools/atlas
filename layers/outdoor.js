@@ -428,7 +428,7 @@ function eeInfo(s, add, box) {
   const rings = kiteRings("surf", spots, (key) => ({ sea: seaOf(key) }));
   surfRedraw = () => rings.redraw();
   const load = async () => {
-    if (loading || osmPoints) return;
+    if (loading || osmPoints || !active) return;
     loading = true;
     try {
       osmPoints = (await qleverBox("", SPARQL, [-180, -90, 180, 90])).map(({ osm, coordinates, b }) => ({ type: "Feature",

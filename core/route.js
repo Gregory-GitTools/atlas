@@ -18,6 +18,7 @@ import { on, emit } from "./events.js";
 import { decoratePopups, closeAll, track } from "./popups.js";
 import * as settings from "./settings.js";
 import { saveFile } from "./save-file.js";
+import { boundsOf } from "./util.js";
 import { SRC } from "./credits.js";
 
 register({
@@ -56,8 +57,7 @@ export const fitPath = (map, pts, open = true) => {
   if (!map || !pts.length) return;
   const pad = viewPad(innerWidth <= 600 ? { top: open ? Math.round(innerHeight * 0.45) : 90, bottom: 90, left: 40, right: 40 } : { top: 110, bottom: 110, left: open ? 440 : 90, right: 90 });
   if (pts.length < 2) { map.flyTo({ center: pts[0], zoom: Math.max(map.getZoom(), 14), duration: 1500 }, { navFollow: true }); return; }
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: pad, maxZoom: 16, duration: 1500 }, { navFollow: true });
+  map.fitBounds(boundsOf(pts), { padding: pad, maxZoom: 16, duration: 1500 }, { navFollow: true });
 };
 const svg = (d) => `<svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="${d}"/></svg>`;
 // значки — те же, что у видов активности треков (Pictogrammers MDI)
@@ -264,7 +264,7 @@ export function initRoute({ map, maplibregl, status }) {
   // Грегори 2026-11-04: «проложенный маршрут не видно»)
   const LAYERS = ["go-route-casing", "go-route", "go-line"];
   const raise = () => {
-    const ids = map.getStyle()?.layers?.map((l) => l.id) || [];
+    const ids = map.getLayersOrder(); // не getStyle(): он копирует весь стиль на каждое styledata
     if (ids.slice(-LAYERS.length).join() !== LAYERS.join()) for (const id of LAYERS) if (map.getLayer(id)) map.moveLayer(id);
   };
   map.on("styledata", () => { if (map.getLayer("go-line")) raise(); });
@@ -453,7 +453,8 @@ export function initRoute({ map, maplibregl, status }) {
     draw();
     show();
   });
-  map.on("rotate", show);
+  let turning = 0; // поворот карты — подпись стороны раз за кадр, а не на каждое событие
+  map.on("rotate", () => { turning ||= requestAnimationFrame(() => { turning = 0; show(); }); });
 
   // ---------- отметки: флажки на карте, помнятся (только на этом устройстве) ----------
   const MARKS = "route.marks";

@@ -28,4 +28,3 @@ export const showOnDisk = (path) => post("show", { path });
 export const makeShortcut = () => post("shortcut");
 // список папки: [{ name, dir, size, mtime }] или null — нет такой
 export const listDisk = (path) => fetch(`__list?path=${encodeURIComponent(path)}`, { headers: HEAD }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-export const diskFile = (path) => fetch(`__file?path=${encodeURIComponent(path)}`, { headers: HEAD }).then((r) => (r.ok ? r.blob() : null)).catch(() => null);

@@ -88,7 +88,7 @@ async function render() {
 }
 
 // отметить/снять спот: { key, kind, name, lon, lat, dirs, sea, off, rescue }
-export function setFavorite(spot, on) {
+function setFavorite(spot, on) {
   const list = favorites().filter((s) => s.key !== spot.key);
   if (on) list.push(spot);
   settings.set("kite.favorites", list);

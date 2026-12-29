@@ -12,6 +12,8 @@ const REPO = "Gregory-GitTools/travel-earth";
 const SITE = "https://gregory-gittools.github.io/travel-earth/";
 const TREE_MS = 3600 * 1000;
 let tree = null;
+// пустое дерево (не было сети) не запоминается — в следующий раз спросить снова
+const getTree = () => (tree ??= loadTree().then((f) => { if (!f.length) tree = null; return f; }));
 
 async function loadTree() {
   const hit = await cacheGet("repo/tree").catch(() => null);
@@ -34,8 +36,7 @@ async function loadTree() {
 
 // файлы папки (без подпапок с «_» и файлов с «_» и «.» в начале имени — промты, служебное)
 export async function repoFiles(dir) {
-  tree ??= loadTree();
-  const files = (await tree).filter((f) => f.path.startsWith(`${dir}/`))
+  const files = (await getTree()).filter((f) => f.path.startsWith(`${dir}/`))
     .map((f) => ({ ...f, name: f.path.split("/").pop() }))
     .filter((f) => !/^[_.]/.test(f.name));
   const mine = await ownFiles(dir);
@@ -45,8 +46,7 @@ export async function repoFiles(dir) {
 
 // один файл по пути — и служебный, с «_» (промт экскурсий для справки по формату)
 export async function repoFile(path) {
-  tree ??= loadTree();
-  const f = (await tree).find((x) => x.path === path);
+  const f = (await getTree()).find((x) => x.path === path);
   return f && { ...f, name: path.split("/").pop() };
 }
 

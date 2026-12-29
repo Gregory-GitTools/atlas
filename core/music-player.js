@@ -40,6 +40,7 @@ const main = document.querySelector(".main"), bar = document.querySelector(".bar
 // ---------- данные ----------
 let dirs = []; // [{ handle, state: "need" | "read" | "done" | "error", songs }]
 let picked = []; // выбранные на месте: [{ file, path }]
+let folderCovers = [];
 let albums = []; // [{ key, title, artist, cover, songs: [{ file, name, title, artist, track, cover }] }]
 let view = null; // открытый альбом или null — библиотека
 let scan = 0, reading = false, query = "";
@@ -116,9 +117,13 @@ async function readAll() {
     try { await walk(d.handle, d.handle.name, folders, token, d); d.state = "done"; } catch { d.state = "error"; }
     if (token !== scan) return;
   }
-  const list = await toAlbums([...folders, ...pickedFolders()], token);
+  const all = [...folders, ...pickedFolders()];
+  const list = await toAlbums(all, token);
   if (!list) return;
   albums = list;
+  // обложки папок прежнего обхода — из памяти (обложки из тегов помнит core/id3.js, их не трогать)
+  for (const u of folderCovers) URL.revokeObjectURL(u);
+  folderCovers = all.map((f) => f.cover).filter(Boolean);
   reading = false;
   if (view) view = albums.find((a) => a.key === view.key) || null;
   paint();

@@ -31,7 +31,7 @@ const EMPTY_PNG = Object.assign(document.createElement("canvas"), { width: 1, he
 const FILL = [[0, [98, 113, 183]], [1, [57, 97, 159]], [3, [74, 148, 169]], [5, [77, 141, 123]], [7, [83, 165, 83]], [9, [53, 159, 53]],
   [11, [167, 157, 81]], [13, [159, 127, 58]], [15, [161, 108, 92]], [17, [129, 58, 78]], [19, [175, 80, 136]], [21, [117, 74, 147]],
   [24, [109, 97, 163]], [27, [68, 105, 141]], [29, [92, 144, 152]]];
-export function fillColor(ms) {
+function fillColor(ms) {
   if (!(ms > 0)) return FILL[0][1];
   for (let k = 1; k < FILL.length; k++) {
     const [b, cb] = FILL[k];

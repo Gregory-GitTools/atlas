@@ -35,10 +35,11 @@ export function cellsInView(map, cell, reach = 0.5) {
   return out.sort((a, b2) => a[2] - b2[2]);
 }
 
-// загрузчик квадратов: каждый квадрат — один раз, одной очередью; ошибка — повтор через минуту
+// загрузчик квадратов: каждый квадрат — один раз, одной очередью; ошибка — повтор через минуту.
+// forgetPending (слой выключили) — стоящие в очереди квадраты не грузятся (gen), иначе запросы шли бы и после
 export function cellLoader(cell, load, onRetry) {
   const state = new Map();
-  let queue = Promise.resolve();
+  let queue = Promise.resolve(), gen = 0;
   return {
     request(cells) {
       for (const [x, y] of cells) {
@@ -46,18 +47,21 @@ export function cellLoader(cell, load, onRetry) {
         const st = state.get(key);
         if (st === true || st === "loading" || st > Date.now()) continue;
         state.set(key, "loading");
+        const g = gen;
         queue = queue.then(async () => {
+          if (g !== gen) return;
           try {
             await load([x * cell, y * cell, (x + 1) * cell, (y + 1) * cell].map((v) => +v.toFixed(3)));
             state.set(key, true);
           } catch {
+            if (g !== gen) return;
             state.set(key, Date.now() + 60000);
             setTimeout(onRetry, 60100);
           }
         });
       }
     },
-    forgetPending() { for (const [k, v] of state) if (v === "loading") state.delete(k); },
+    forgetPending() { gen++; for (const [k, v] of state) if (v === "loading") state.delete(k); },
   };
 }
 

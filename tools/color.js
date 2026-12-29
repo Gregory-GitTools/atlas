@@ -13,7 +13,7 @@ const LIST = [
 ];
 
 const clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
-export function colorize(canvas, key) {
+function colorize(canvas, key) {
   const v = LIST.find((x) => x.key === key);
   if (!v || key === "original") return;
   const x = canvas.getContext("2d"), img = x.getImageData(0, 0, canvas.width, canvas.height), d = img.data, n = d.length / 4;

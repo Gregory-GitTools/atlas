@@ -91,10 +91,18 @@ export async function setBlocked(id, blocked, ctx) {
 }
 
 // keep — выключение не по воле пользователя (запрет сети): панели помнят, что модуль был включён;
-// by — включил другой модуль («Горнолыжные спуски» — «Транспорт»): панель запоминает его как включённый
-export async function toggle(id, ctx, on, { keep = false, by } = {}) {
+// by — включил другой модуль («Горнолыжные спуски» — «Транспорт»): панель запоминает его как включённый.
+// По одному на модуль: второе нажатие, пока первое ещё грузит, ждёт его — и выключает, а не включает дважды
+export function toggle(id, ctx, on, opts) {
   const mod = registry.get(id);
-  if (!mod || !available(mod)) return false;
+  if (!mod) return Promise.resolve(false);
+  const run = () => switchModule(mod, ctx, on, opts);
+  return (mod.busy = (mod.busy || Promise.resolve()).then(run, run));
+}
+
+async function switchModule(mod, ctx, on, { keep = false, by } = {}) {
+  const { id } = mod;
+  if (!available(mod)) return false;
   on ??= !mod.active;
   if (on && !allowed(mod)) return false;
   if (on && !mod.loaded) {

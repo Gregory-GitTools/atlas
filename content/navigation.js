@@ -68,16 +68,19 @@ setSearchCard({
 // карточка цели — на каждое изменение; подсказки — только когда сменились они сами
 const render = (withList = true) => refreshSearchList(withList && searchMode() === MODE);
 
+let asked = 0; // два поиска подряд — показывается ответ последнего, а не того, что пришёл позже
 async function find(q) {
   if (!q) return;
+  const n = ++asked;
   results = [];
   note = "Ищу…";
   render();
   try {
     const found = await geocode(q);
+    if (n !== asked) return;
     if (found === null) { note = "Поиск мест выключен в настройках: он обращается в интернет"; results = []; }
     else { results = found; note = found.length ? "" : "Ничего не найдено"; }
-  } catch { note = "Поиск не удался — проверьте интернет"; results = []; }
+  } catch { if (n !== asked) return; note = "Поиск не удался — проверьте интернет"; results = []; }
   render();
 }
 

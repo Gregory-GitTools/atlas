@@ -1,6 +1,7 @@
 // Цифры и график трека «Моих треков» (content/tracks.js): горные лыжи — спуски и подъёмы, отрезки по 1–10 км,
 // круги, график высоты и скорости с выбором куска
 import { MOVING, PAUSE, climb, clock, dec, hm, km, meters } from "./track-file.js";
+import { lo, hi } from "../core/util.js";
 
 const h = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || "", textContent: text || "" });
 
@@ -43,7 +44,6 @@ export function skiStats(s) {
   for (const [a, b] of lifts) { liftUp += span(a, b); const t0 = prof[a][3][3], t1 = prof[b][3][3]; if (t0 && t1) liftTime += t1 - t0; }
   return { runs, lifts, dist, time, max, vert, liftUp, liftTime };
 }
-export const kmh = (m, ms) => `${dec(m / (ms / 3600000) / 1000, 1)} км/ч`;
 
 // отрезки по 1, 2, 5, 10 км: время, скорость, набор и сброс; from и to — номера точек начала и конца
 // цифры куска профиля с точки from по to — строка таблицы «По отрезкам» и «По кругам»
@@ -52,7 +52,7 @@ function partRow(prof, from, to) {
   const part = prof.slice(from, to + 1), [up, down] = climb(part.map((p) => p[1]));
   const es = part.map((p) => p[1]).filter((v) => v != null), vs = part.map((p) => p[2]).filter((v) => v != null);
   return { from, to, dist: d, time: t0 && t1 ? t1 - t0 : 0, up, down,
-    maxV: vs.length ? Math.max(...vs) : null, minE: es.length ? Math.min(...es) : null, maxE: es.length ? Math.max(...es) : null };
+    maxV: vs.length ? hi(vs) : null, minE: es.length ? lo(es) : null, maxE: es.length ? hi(es) : null };
 }
 export function splits(s, size) {
   const prof = s.profile, rows = [];
@@ -101,7 +101,7 @@ export function laps(s) {
   if (from > 0 && ends.length) {
     const loop = prof.slice(from, ends[0] + 1), start = prof[from][3], last = ends[ends.length - 1], d = [];
     for (let j = last + 1; j < prof.length && loop.some((q) => meters(q[3], prof[j][3]) < LAP_NEAR); j++) d.push(meters(start, prof[j][3]));
-    const far = d.indexOf(Math.max(...d));
+    const far = d.indexOf(hi(d));
     if (far >= 0 && d[far] > LAP_AWAY) {
       const near = d.slice(far).reduce((k, x, i) => (x < d[far + k] ? i : k), 0) + far;
       if (near > far) rows.push(partRow(prof, last, last + 1 + near));
@@ -191,7 +191,7 @@ export function chart(s, st, changed, point) {
     // высота и скорость — в одном масштабе для всего трека (Грегори, 2026-11-02: «при сдвиге графика он
     // деформируется» — масштаб по видимой части растягивал те же горки по-разному); подписи — по видимой
     const minE = s.minEle, maxE = s.maxEle, maxV = s.maxSpeed;
-    const seenMinE = Math.min(...eles), seenMaxE = Math.max(...eles), seenMaxV = Math.max(0, ...speeds);
+    const seenMinE = lo(eles), seenMaxE = hi(eles), seenMaxV = Math.max(0, hi(speeds));
     const x = (d) => pad + ((d - D0) / (D1 - D0 || 1)) * (W - 2 * pad);
     const yE = (e) => H - pad - ((e - minE) / (maxE - minE || 1)) * (H - 2 * pad - 14);
     const yS = (v) => H - pad - (v / (maxV || 1)) * (H - 2 * pad - 14);

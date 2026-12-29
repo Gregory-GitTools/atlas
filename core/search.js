@@ -59,8 +59,6 @@ export const foldSearchList = () => picked();
 let foldCard = () => {}, cardSrc = null;
 // карточка пути — от навигации, при любом режиме
 export const setSearchCard = (src) => { cardSrc = src; refresh(false); };
-// свернуть карточку раздела в значок в строке поиска
-export const foldSearchCard = () => foldCard();
 // открыть подсказки режима (навигация: список точек маршрута — «стрелка вверх» карточки пути)
 let showList = () => {}, closeList = () => {};
 export const showSearchList = () => showList();

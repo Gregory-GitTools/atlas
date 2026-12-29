@@ -1,10 +1,6 @@
 /* Мои треки (content/tracks.js). Часть общего стиля: цвета и размеры — в core/style.css, файлы подключаются по порядку в index.html */
 
 /* ---------- мои треки ---------- */
-.tk-open {
-  display: block;
-  margin: 4px 6px 8px;
-}
 
 .tk-icon {
   background: var(--tone-track);
@@ -756,8 +752,6 @@
   right: 0;
 }
 
-
-
 /* список раздела в его панели (страны, языки) — флаг или значок слева */
 .home-line {
   display: flex;
@@ -823,33 +817,6 @@ body.search-hidden .panel-left {
   display: none;
 }
 
-.search-panel-btn,
-.search-card-btn {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: none;
-  cursor: pointer;
-}
-
-.search-panel-btn:hover,
-.search-card-btn:hover {
-  background: var(--panel-hover);
-}
-
-.search-panel-btn[hidden],
-.search-card-btn[hidden] {
-  display: none;
-}
-
-.search-panel-btn {
-  color: var(--text);
-}
-
 /* стрелка висящего маршрута — во всю кнопку (была точкой: значок внутри обёртки не растягивался) */
 .search-card-arrow {
   display: grid;
@@ -859,8 +826,7 @@ body.search-hidden .panel-left {
   color: #e53935;
 }
 
-.search-card-arrow svg,
-.search-panel-btn svg {
+.search-card-arrow svg {
   width: calc(100% - 4px);
   height: calc(100% - 4px);
 }

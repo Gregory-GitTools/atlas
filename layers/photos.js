@@ -33,7 +33,7 @@ const WEBCAM_COLOR = "#00897b";
 const MLY_COLOR = "#05cb63"; // зелёный Mapillary
 // уличная камера на кронштейне (значок «Снимков улиц» из travel-earth, Грегори выбрал по картинке)
 const STREETS = '<path fill-rule="evenodd" d="M1.2 6.4 17.6 2.2c.9-.2 1.5.1 1.7.9l.2.7-17.9 4.6zM2.2 8.9 19.6 4.4l.9 3.6c.3 1.1-.2 1.8-1.2 2.1L6.4 13.4c-2.3.6-3.6-.2-4-1.7zM7.9 10.6a2.6 2.6 0 1 0-5.2 0 2.6 2.6 0 0 0 5.2 0z"/><circle cx="5.3" cy="10.6" r="1.1"/><path d="M11 12.3h2.6v4.2h5.4v2.6h-6.7c-.7 0-1.3-.6-1.3-1.3z"/><path fill-rule="evenodd" d="M19.6 12.6h2.2c.6 0 1 .4 1 1v8c0 .6-.4 1-1 1h-2.2zM21.2 14.4a.6.6 0 1 0 0 1.2.6.6 0 0 0 0-1.2zm0 5.2a.6.6 0 1 0 0 1.2.6.6 0 0 0 0-1.2z"/>';
-export const PHOTO_ICON = svg(`<path d="${CAMERA}"/>`);
+const PHOTO_ICON = svg(`<path d="${CAMERA}"/>`);
 // шрифт подписей — из текущего стиля карты (у CARTO свой сервер шрифтов)
 const font = (map) => map.getStyle().layers.find((l) => l.type === "symbol" && Array.isArray(l.layout?.["text-font"]))?.layout["text-font"] || ["Noto Sans Regular"];
 const zoomForScale = (map, m) => Math.log2((100 * 40075016.686 * Math.cos((map.getCenter().lat * Math.PI) / 180)) / (512 * m));
@@ -586,7 +586,7 @@ const link = (href, parent) => el("a", { href, target: "_blank", rel: "noopener"
   const data = () => ({ type: "FeatureCollection", features: points || [] });
 
   async function load() {
-    if (points || loading) return;
+    if (points || loading || !on) return;
     loading = true;
     try {
       const seen = new Set();

@@ -18,6 +18,7 @@ import { cacheGet, cacheSet, cacheDelete, persist, keepForTrip } from "./storage
 import { repoFiles, repoText } from "./repo.js";
 import { emit, current } from "./events.js";
 import { modules } from "./modules.js";
+import { boundsOf } from "./util.js";
 import { VERSION } from "./version.js";
 
 export const TRIP_CACHE = "atlas-trip";
@@ -59,10 +60,7 @@ const tileXY = ([lon, lat], z) => {
   const k = 2 ** z, r = Math.max(-85, Math.min(85, lat)) * Math.PI / 180;
   return [((lon + 180) / 360) * k, ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * k];
 };
-const lineBox = (line) => {
-  const xs = line.map((p) => p[0]), ys = line.map((p) => p[1]);
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map((v) => +v.toFixed(5));
-};
+const lineBox = (line) => boundsOf(line).flat().map((v) => +v.toFixed(5));
 function corridor(line, z) {
   const k = 2 ** z, out = new Set();
   for (let i = 0; i < line.length; i++) {
@@ -182,7 +180,17 @@ export async function keepApp() {
     }
   };
   await Promise.all(Array.from({ length: 3 }, lane));
-  if (!failed) settings.set("app.kept", VERSION);
+  if (!failed) {
+    // прежние выпуски тех же библиотек — с устройства долой, кэш не растёт от выпуска к выпуску
+    const pkg = (u) => u.match(/^https:\/\/unpkg\.com\/((?:@[^/]+\/)?[^@/]+)@([^/]+)/);
+    const versions = new Map();
+    for (const u of files) { const m = pkg(u); if (m) versions.set(m[1], (versions.get(m[1]) || new Set()).add(m[2])); }
+    for (const r of await app.keys()) {
+      const m = pkg(r.url);
+      if (m && versions.has(m[1]) && !versions.get(m[1]).has(m[2])) await app.delete(r);
+    }
+    settings.set("app.kept", VERSION);
+  }
   return !failed;
 }
 

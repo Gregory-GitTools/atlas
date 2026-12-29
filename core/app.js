@@ -1,6 +1,6 @@
 // Ядро Atlas: карта-глобус и загрузка модулей. Всё остальное — модули (см. modules.js)
 import * as maplibregl from "https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.mjs";
-import { loadAll, modules, toggle, available } from "./modules.js";
+import { loadAll, modules, toggle } from "./modules.js";
 import { initLayersPanel } from "./layers-panel.js";
 import { initSettingsPanel } from "./settings-panel.js";
 import { initBasemaps, currentBasemap, styleOf } from "./basemaps.js";

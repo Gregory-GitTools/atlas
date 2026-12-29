@@ -4,7 +4,7 @@
 // Файлы — с сайта моделей (TRANSLATE_HOST, собирает tools/translate-models.mjs; сайт Mozilla отдаёт их только
 // Firefox), хранятся через model() (core/storage.js) — видны и удаляются в настройках. Пара — около 25 МБ.
 // Сайта моделей нет — translatorReady() даёт null, кнопки перевода не показываются
-import { model, models } from "./storage.js";
+import { model } from "./storage.js";
 import * as settings from "./settings.js";
 
 const TRANSLATE_HOST = "https://gregory-gittools.github.io/atlas-translate/";
@@ -36,14 +36,6 @@ const fileOf = (key) => ({ url: host() + index.pairs[key].file, title: `Пере
 const ENGINE_ID = "translate-engine";
 const engineFile = () => ({ url: host() + index.engine.file, title: "Переводчик — движок" });
 
-// сколько ещё скачать для перевода from → to (байты), 0 — всё уже на устройстве
-export function missingBytes(from, to) {
-  const keys = route(from, to);
-  if (!keys) return 0;
-  const have = models();
-  return (have[ENGINE_ID] ? 0 : index.engine.size) + keys.reduce((s, k) => s + (have[`translate-${k}`] ? 0 : index.pairs[k].size), 0);
-}
-
 // всё для перевода from → to — на устройство; onProgress(доля 0…1, что качается)
 async function files(from, to, onProgress) {
   await translatorReady();
@@ -70,6 +62,7 @@ function ask(msg, transfer = []) {
       // движок упал (Aborted, память) — дальше он только ошибки отдаёт: следующий перевод — с новым
       if (data.err && /abort|^\d+$|остановился/i.test(data.err)) restart();
     };
+    worker.onerror = restart; // упал целиком (не загрузился, нехватка памяти) — ответов уже не будет
   }
   const id = ++seq;
   return new Promise((resolve, reject) => { waiting.set(id, { resolve, reject }); worker.postMessage({ ...msg, id }, transfer); });

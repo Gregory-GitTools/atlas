@@ -164,7 +164,11 @@ async function setSongs(all, token) {
   };
   await Promise.all([work(), work(), work(), work()]);
   if (token !== scan) return;
-  for (const s of songs) if (!all.includes(s) && s.url) URL.revokeObjectURL(s.url);
+  const covers = new Set(all.map((s) => s.dirCover));
+  for (const s of songs) {
+    if (!all.includes(s) && s.url) URL.revokeObjectURL(s.url);
+    if (s.dirCover && !covers.has(s.dirCover)) URL.revokeObjectURL(s.dirCover); // обложка прежнего обхода папки
+  }
   for (const s of all) s.url ||= URL.createObjectURL(s.file);
   songs = all;
   status = "";
@@ -240,8 +244,10 @@ function filterRows() {
   const rows = host.querySelectorAll(".aplayer-list li, .mu-song");
   songs.forEach((s, i) => { if (rows[i]) rows[i].hidden = !matches(s); });
 }
+let mounting = 0; // два обхода подряд — плеер ставит только последний
 async function mount() {
   stop();
+  const run = ++mounting;
   if (!songs.length) { changed(); return; }
   const want = which, p = PLAYERS[want];
   host.replaceChildren(h("p", "pb-hint", `Загружаю ${p.title}…`));
@@ -252,7 +258,7 @@ async function mount() {
     host.replaceChildren(h("p", "pb-hint", `${p.title}: ${e.message} — нет сети? Другой плеер — кнопкой выше`));
     return;
   }
-  if (want !== which) return;
+  if (want !== which || run !== mounting) return;
   host.replaceChildren();
   if (want === "aplayer") mountAPlayer();
   else mountAmplitude();

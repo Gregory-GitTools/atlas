@@ -86,7 +86,7 @@ function makeKind(kind) {
   const full = new Map(); // route → [feature] (полная геометрия)
   const fullState = new Map(); // route → "loading" | true | когда повторить
   let queues = Array.from({ length: STREAMS }, () => Promise.resolve());
-  let next = 0, dirty = false, map = null, status = () => {}, on_ = false, wired = false;
+  let next = 0, dirty = false, map = null, status = () => {}, on_ = false, wired = false, gen = 0; // gen — выключали ли с тех пор
   let ranks = null; // показывать только маршруты такой значимости (null — все)
 
   // фильтр по значимости — только своим линиям и табличкам; готовые картинки издалека не делятся
@@ -183,7 +183,8 @@ function makeKind(kind) {
     if (st === true || st === "loading" || st > Date.now()) return;
     cells.set(key, "loading");
     const q = next++ % STREAMS;
-    queues[q] = queues[q].then(() => on_ && loadCell(x, y, size));
+    const g = gen;
+    queues[q] = queues[q].then(() => on_ && g === gen && loadCell(x, y, size));
   }
 
   // полная геометрия маршрута: из кэша устройства или с сервера (один раз)
@@ -247,6 +248,7 @@ function makeKind(kind) {
     },
     disable() {
       on_ = false;
+      gen++;
       queues = Array.from({ length: STREAMS }, () => Promise.resolve());
       for (const [k, v] of cells) if (v === "loading") cells.delete(k);
       removeLayers();

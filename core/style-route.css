@@ -24,21 +24,6 @@
   font-size: 12px;
 }
 
-.nav-results {
-  display: flex;
-  flex-direction: column;
-}
-
-.go-arrow {
-  flex: none;
-  display: flex;
-  color: #e53935;
-}
-
-.go-arrow[hidden] {
-  display: none;
-}
-
 /* стрелка «ко мне» в ряду способов — справа, красная (как стрелка пути в барабане) */
 .go-pos {
   margin-left: auto;
@@ -284,27 +269,6 @@ body.go-nav-off .go-menu {
   margin: 4px 0;
 }
 
-.go-stop-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  padding: 2px 2px 2px 8px;
-  border-radius: 14px;
-  background: var(--panel-hover);
-  font-size: 13px;
-}
-
-.go-stop-chip > span {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.go-stop-chip > b {
-  color: #0a5cff;
-}
-
 .go-stop-x {
   display: grid;
   place-items: center;
@@ -318,7 +282,6 @@ body.go-nav-off .go-menu {
   color: var(--text);
   cursor: pointer;
 }
-
 
 /* флаг страны в списке «Куда» — как в альбомах */
 .history-flag {
@@ -713,10 +676,6 @@ body.go-nav-off .go-menu {
 
 .carousel .layers-item.selected .layers-icon.thumb {
   border-color: var(--tone);
-}
-
-.carousel .layers-wait {
-  white-space: nowrap;
 }
 
 .carousel .layers-item:hover .layers-icon.thumb {

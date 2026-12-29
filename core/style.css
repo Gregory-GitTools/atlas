@@ -84,7 +84,6 @@
 .pb-btn > svg,
 .search-drag > svg,
 .search-box > button > svg,
-.search-card-btn svg,
 .go-way > svg {
   width: calc(100% - 4px);
   height: calc(100% - 4px);
@@ -170,14 +169,6 @@ html, body {
 .btn:disabled {
   opacity: 0.45;
   cursor: default;
-}
-
-/* кнопка справа вверху (слои) */
-.top-right {
-  position: fixed;
-  top: calc(var(--top-inset) + var(--gap));
-  right: var(--side-r);
-  z-index: 20;
 }
 
 /* окно-панель: одно на всё приложение, одновременно открыта одна */

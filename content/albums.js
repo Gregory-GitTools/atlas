@@ -24,10 +24,11 @@ import { emit, on } from "../core/events.js";
 import { parseFile } from "./track-file.js";
 import { readMeta, exifr } from "./albums-meta.js";
 import { parseStory, decode } from "./albums-story.js";
-import { thumbOf, fullOf, fileOf, forgetFull, onThumb } from "./albums-thumbs.js";
+import { thumbOf, fullOf, forgetFull, onThumb } from "./albums-thumbs.js";
 import { STASH, mb, findDups, keepOf as keepIn, stash } from "./albums-dups.js";
 import { FAV_ROOT, favTrip, markTrip, tripOf } from "./albums-fav.js";
 import { setSearchMode, searchMode } from "../core/search.js";
+import { boundsOf } from "../core/util.js";
 import { cacheGet, cacheSet, cacheDelete } from "../core/storage.js";
 import { track, claimLayers } from "../core/popups.js";
 import { setStripItems, selectStripItem, openGalleryWith, touchUI } from "../core/photo-strip.js";
@@ -55,7 +56,6 @@ const TRACK_RE = /\.gpx$/i;
 const TEXT_RE = /^[^_].*\.(txt|md)$/i;
 // «Рассказ» альбома — раскрытая книга (тот же значок — в галерее)
 const STORY_ICON = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 6.5C10.2 5.2 7.6 4.6 3 4.8v13.6c4.6-.2 7.2.4 9 1.7 1.8-1.3 4.4-1.9 9-1.7V4.8c-4.6-.2-7.2.4-9 1.7zm0 0v13.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M6 9h3M6 12h3M15 9h3M15 12h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
-const TRACK_D = "M6 3a3 3 0 0 0-1 5.83V12a4 4 0 0 0 4 4h6a2 2 0 0 1 2 2v.17A3 3 0 1 0 19 18a4 4 0 0 0-4-4H9a2 2 0 0 1-2-2V8.83A3 3 0 0 0 6 3zm0 2a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm12 12a1 1 0 1 1 0 2 1 1 0 0 1 0-2z";
 const TRACK_COLOR = "#3949ab"; // --tone-track
 const PROBE = 25; // сколько снимков альбома пробовать в поисках координат на первом проходе
 const DOT_ZOOM = 10, THUMB_ZOOM = 14, VIEW_ZOOM = 12; // точки снимков, миниатюры, миниатюры для ленты
@@ -346,6 +346,8 @@ async function scanAll() {
   const token = ++scan;
   albums.clear();
   groups.clear();
+  // миниатюры прежнего обхода — из памяти (иначе каждое «Обновить» копит их до перезапуска)
+  for (const p of photos.values()) if (p.thumb) URL.revokeObjectURL(p.thumb);
   photos.clear();
   checked = 0;
   busy = true;
@@ -371,6 +373,7 @@ async function scanAll() {
     phase.done++;
     refresh();
     for (const id of a.photos.slice(0, PROBE)) {
+      if (token !== scan) return; // начался новый обход — прежних снимков уже нет
       const r = await exifOf(photos.get(id));
       if (r.lat) { a.point = [r.lon, r.lat]; break; }
     }
@@ -731,9 +734,8 @@ function fitAlbum(a) {
     ...(a.group ? tally(a).list : [a]).flatMap(trackPoints).map((q) => [q[0], q[1]])];
   if (!pts.length && !a.point) return;
   if (!pts.length) pts.push(a.point);
-  const lng = pts.map((p) => p[0]), lat = pts.map((p) => p[1]);
   const phone = innerWidth <= 600;
-  ctx.map.fitBounds([[Math.min(...lng), Math.min(...lat)], [Math.max(...lng), Math.max(...lat)]],
+  ctx.map.fitBounds(boundsOf(pts),
     { padding: phone ? { top: innerHeight * 0.6, bottom: 110, left: 30, right: 30 } : { top: 80, bottom: 110, left: 440, right: 90 }, maxZoom: 16, duration: 2000 });
 }
 

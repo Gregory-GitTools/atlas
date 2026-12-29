@@ -12,7 +12,7 @@ const LIST = [
   { key: "strong", label: "Сильное", d: 15, color: 120, space: 120 },
 ];
 
-export async function denoise(canvas, key, k = 1) {
+async function denoise(canvas, key, k = 1) {
   const v = LIST.find((x) => x.key === key);
   if (!v?.d) return;
   await opencv();

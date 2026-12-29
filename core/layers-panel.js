@@ -384,7 +384,12 @@ export function initLayersPanel(ctx) {
   threads.classList.add("wheel-threads");
   document.body.append(threads);
   let threadsUntil = 0, threadFrame = 0;
-  const drawThreads = () => { const n = openName || closing; threads.innerHTML = n ? drumOf(n).threads(btnOf[n]) : ""; };
+  // разметка заново — только если нити сдвинулись: барабан стоит, а кадры идут
+  let threadsHtml = "";
+  const drawThreads = () => {
+    const n = openName || closing, html = n ? drumOf(n).threads(btnOf[n]) : "";
+    if (html !== threadsHtml) threads.innerHTML = threadsHtml = html;
+  };
   // пока барабан открыт — каждый кадр (кнопки крутятся и едут), закрыли — до конца угасания
   function followThreads() {
     if (threadFrame) return;
@@ -526,7 +531,7 @@ export function initLayersPanel(ctx) {
       push({ key, prefix: `${num}.${i + 1}`, tone: list[i].e.tone, build: () => {
         const e = list.find((x) => x.e.key === key)?.e, m = e?.module, cur = currentBasemap();
         return !e ? [] : [
-          ...(e.maps ? BASEMAPS.map((b) => ({ key: b.id || b.name, title: b.name, thumb: thumbOf(b), selected: b === cur, hint: b.hint, click: () => setBasemap(b) })) : []),
+          ...(e.maps ? BASEMAPS.map((b) => ({ key: b.id || b.name, title: b.name, thumb: thumbOf(b), selected: b === cur, hint: b.hint, click: () => (b === currentBasemap() ? renderAll() : setBasemap(b)) })) : []),
           ...(m ? m.menu.items().map((it) => menuSpec(m, it)) : []),
           ...e.plain.map(plainSpec),
         ];
@@ -804,9 +809,11 @@ export function initLayersPanel(ctx) {
     for (const id of active) await toggle(id, ctx, true).catch(() => {});
     renderAll();
   });
-  // смена стиля карты сбрасывает слои — включить заново
+  // смена стиля карты сбрасывает слои — включить заново (каждый отдельно: упал один — остальные всё равно вернутся)
   ctx.map.on("style.load", () => {
-    for (const m of modules("layer")) if (m.active) m.enable?.(ctx);
+    for (const m of modules("layer")) if (m.active) {
+      try { Promise.resolve(m.enable?.(ctx)).catch((e) => console.warn(m.id, e)); } catch (e) { console.warn(m.id, e); }
+    }
   });
 }
 
