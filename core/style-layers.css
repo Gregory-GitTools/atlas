@@ -937,3 +937,14 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 .manual-nav .pb-btn:disabled {
   visibility: hidden;
 }
+
+/* кнопка, о которой сейчас читает «Инструкция», — мигающая рамка цвета выбора; размер и место те же */
+.manual-spot {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+  animation: manual-spot 1.2s ease-in-out infinite;
+}
+
+@keyframes manual-spot {
+  50% { outline-color: transparent; }
+}

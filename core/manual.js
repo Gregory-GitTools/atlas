@@ -1,12 +1,12 @@
 // «Инструкция» (Грегори 2026-12-30: «внутри программы, с озвучкой голосом»; «кнопку в виде книжки в левом нижнем
 // углу между 2D и i»): книжка в ряду компаса, окно слева — список глав, глава — абзацы и плеер. Читает выбранный в
 // настройках голос (core/speech.js, и свой — без сети); звучащий абзац подсвечен, глава кончилась — следующая.
-// Нажатие на абзац — читать с него. Тексты — core/manual-chapters.js
+// Нажатие на абзац — читать с него; абзац про кнопку — она подсвечена на экране, пока он звучит. Тексты —
+// core/manual-chapters.js, грузятся по первому нажатию на книжку
 import { createPanel, isOpen } from "./panel.js";
 import { on, emit } from "./events.js";
 import { speakText, stopSpeech, canSpeak } from "./speech.js";
 import { PLAYER } from "./player.js";
-import { CHAPTERS } from "./manual-chapters.js";
 
 const book = (size) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path d="M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z"/></svg>`;
 const BACK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>';
@@ -17,15 +17,25 @@ const panel = createPanel({ id: "manual", title: "Инструкция", icon: b
 let chapter = null; // открытая глава (номер) или null — список глав
 let play = null; // { ch, i, paused } — что читается
 let playBtn = null;
+let CHAPTERS = [];
+const say = (x) => (typeof x === "string" ? x : x.t);
 
 function stop() {
   play = null;
   stopSpeech();
   paint();
 }
+// кнопки, о которых звучащий абзац (видимые)
+function spot() {
+  const par = play && !play.paused && CHAPTERS[play.ch]?.text[play.i], sel = par?.show;
+  const want = new Set(sel ? [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length) : []);
+  document.querySelectorAll(".manual-spot").forEach((e) => want.has(e) || e.classList.remove("manual-spot"));
+  want.forEach((e) => e.classList.add("manual-spot"));
+}
 // подсветка звучащего абзаца и значок плеера
 function paint() {
   panel.body.querySelectorAll(".manual-par").forEach((p, i) => p.classList.toggle("speaking", !!play && play.ch === chapter && play.i === i));
+  spot();
   if (playBtn) {
     const on = play && !play.paused;
     playBtn.innerHTML = on ? PLAYER.pause : PLAYER.play;
@@ -44,7 +54,7 @@ async function read(ch, i) {
     paint();
     const el = panel.body.querySelectorAll(".manual-par")[p.i];
     el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    await speakText(p.i < 0 ? CHAPTERS[p.ch].title : CHAPTERS[p.ch].text[p.i]);
+    await speakText(p.i < 0 ? CHAPTERS[p.ch].title : say(CHAPTERS[p.ch].text[p.i]));
     if (play !== p || p.paused) return;
     p.i++;
   }
@@ -88,7 +98,7 @@ function openChapter(i, reading = false) {
   panel.setTitle(c.title);
   const box = h("div", "manual-text");
   c.text.forEach((t, n) => {
-    const p = h("p", "pb-idea manual-par", t);
+    const p = h("p", "pb-idea manual-par", say(t));
     if (canSpeak()) p.addEventListener("click", () => read(i, n));
     box.append(p);
   });
@@ -110,7 +120,11 @@ export function addManual(map) {
   const b = Object.assign(document.createElement("button"), { type: "button", className: "maplibregl-ctrl manual-btn", title: "Инструкция", innerHTML: book(20) });
   // окно слева живёт под строкой поиска: она спрятана (так при запуске) — окно не видно, поэтому сначала показать её
   b.addEventListener("click", () => {
-    if (!isOpen("manual")) { if (chapter === null) openList(); emit("search-show"); }
+    if (!isOpen("manual")) {
+      if (!CHAPTERS.length) return import("./manual-chapters.js").then((m) => { CHAPTERS = m.CHAPTERS; b.click(); });
+      if (chapter === null) openList();
+      emit("search-show");
+    }
     panel.toggle();
   });
   map.addControl({ onAdd: () => b, onRemove() {} }, "bottom-left");

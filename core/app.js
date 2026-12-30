@@ -1,6 +1,6 @@
 // Ядро Atlas: карта-глобус и загрузка модулей. Всё остальное — модули (см. modules.js)
 import * as maplibregl from "https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.mjs";
-import { loadAll, modules, toggle } from "./modules.js";
+import { loadAll, modules, toggle, ready } from "./modules.js";
 import { initLayersPanel } from "./layers-panel.js";
 import { initSettingsPanel } from "./settings-panel.js";
 import { initBasemaps, currentBasemap, styleOf } from "./basemaps.js";
@@ -110,7 +110,7 @@ map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-lef
 }
 
 const ctx = { map, status, maplibregl };
-window.atlas = { map, ctx, modules, toggle: (id, on) => toggle(id, ctx, on), strip: stripState }; // для отладки из консоли
+window.atlas = { map, ctx, modules, toggle: (id, on) => toggle(id, ctx, on), strip: stripState, ready }; // для отладки из консоли
 
 initCredits(); // строки модулей в ⓘ — ниже источников карт
 initPopups(map);
@@ -130,7 +130,7 @@ addCompass(map);
 addManual(map); // книжка «Инструкции» — в ряду компаса, между ним и ⓘ
 window.atlas.geo = addGeolocate(map, maplibregl, status);
 window.atlas.route = initRoute(ctx);
-await loadAll();
+await loadAll(map);
 
 // без сети (Грегори 2026-11-18: «в режиме полёта видно только звёздное небо») — сказать, что карта есть только
 // в скачанных районах; нет ни одного — где скачать. Сеть пропала на ходу — то же

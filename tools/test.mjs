@@ -169,6 +169,7 @@ const settingsToggle = `(async () => { const p = document.querySelector('[data-p
 
 try {
   await run(`new Promise((r) => { const c = () => window.atlas?.map?.loaded() ? r(true) : setTimeout(c, 200); c(); })`);
+  await run(`atlas.ready.then(() => true)`); // разделы со своим окном грузятся после первой отрисовки карты
   // барабаны в проверках сами не тают — проверки идут дольше 2 с; таяние — своей проверкой
   await run(`window.__holdDrums = true`);
   await idle();
@@ -1151,6 +1152,8 @@ try {
   // у каждого модуля, что ходит в QLever, Open-Meteo или Nominatim, есть своя строка
   if (want("core/credits")) {
     const cr = await run(`(async () => { const c = await import("./core/credits.js"), lines = () => c.creditLines().map((l) => l.replace(/<[^>]+>/g, ""));
+      // слои, что включили другие слои при обходе модулей («Спуски» — «Транспорт»), — выключить: начало с чистого листа
+      for (const m of atlas.modules()) if (m.active && m.kind === "layer") await atlas.toggle(m.id, false);
       const base = lines(); atlas.toggle("places/sport", true); await new Promise((r) => setTimeout(r, 500)); const lit = lines();
       atlas.toggle("places/sport", false); await new Promise((r) => setTimeout(r, 500));
       const b = document.querySelector(".maplibregl-ctrl-attrib-button"); b.click(); const shown = getComputedStyle(document.querySelector(".attrib-credits")).display !== "none"; b.click();
@@ -1791,14 +1794,20 @@ try {
     const P = document.querySelector('[data-panel=manual]'), rows = P.querySelectorAll(".manual-row").length, on = document.querySelector(".manual-btn").classList.contains("on");
     P.querySelectorAll(".manual-row")[2].click(); await wait(300);
     const pars = P.querySelectorAll(".manual-par").length, st = (await import("./core/manual.js")).manualState();
-    return { row, rows, on, pars, chapter: st.chapter, at: [c.right, b.left, b.right, i.left, i.right, s.left].map(Math.round).join() }; })()`);
+    // абзац про компас звучит — компас подсвечен, и только он; «Стоп» — подсветки нет (голос не звучит: speak — пустышка)
+    const speak = speechSynthesis.speak; speechSynthesis.speak = () => {};
+    P.querySelectorAll(".manual-par")[2].click(); await wait(300);
+    const lit = [...document.querySelectorAll(".manual-spot")].map((e) => [...e.classList].find((c) => c.endsWith("-btn")));
+    P.querySelector(".pb-bar .pb-btn[title=Стоп]").click(); await wait(100);
+    const unlit = !document.querySelector(".manual-spot"); speechSynthesis.speak = speak;
+    return { row, rows, on, pars, chapter: st.chapter, lit, unlit, at: [c.right, b.left, b.right, i.left, i.right, s.left].map(Math.round).join() }; })()`);
   await shot("96-manual");
   Object.assign(man, await run(`(async () => { const wait = (t = 600) => new Promise((r) => setTimeout(r, t)), P = document.querySelector('[data-panel=manual]');
     P.querySelector(".manual-nav .pb-btn:last-child").click(); await wait(300);
     const next = (await import("./core/manual.js")).manualState().chapter;
     document.querySelector(".manual-btn").click(); await wait();
     return { next, off: !document.querySelector(".manual-btn").classList.contains("on") }; })()`));
-  check("«Инструкция»: книжка между компасом и ⓘ, окно — 16 глав, глава — абзацы, «дальше» — следующая", man.row && man.rows === 16 && man.on && man.pars > 2
+  check("«Инструкция»: книжка между компасом и ⓘ, окно — 16 глав, глава — абзацы, звучит абзац про кнопку — она подсвечена, «дальше» — следующая", man.row && man.rows === 16 && man.on && man.pars > 2 && JSON.stringify(man.lit) === '["compass-btn"]' && man.unlit
     && man.chapter === 2 && man.next === 3 && man.off, JSON.stringify(man));
   check("раскладка: кнопка открытого барабана — вровень с его центральной кнопкой", !!lay.wheelMid && Math.abs(lay.wheelMid - lay.toggleMid) <= 2, JSON.stringify(lay));
   } // конец «core/ui»

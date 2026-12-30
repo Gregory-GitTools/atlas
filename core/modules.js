@@ -115,7 +115,19 @@ async function switchModule(mod, ctx, on, { keep = false, by } = {}) {
   return on;
 }
 
-export async function loadAll() {
-  const results = await Promise.allSettled(MODULES.map((path) => import(new URL(path, import.meta.url))));
-  results.forEach((r, i) => r.status === "rejected" && console.warn("модуль не загрузился:", MODULES[i], r.reason));
+// разделы со своим окном — после первой отрисовки карты (Грегори 2026-12-30: «делим разделы»): при запуске сеть
+// и телефон заняты картой, а эти 360 КБ нужны, только когда раздел откроют. «Трек» (и запись трека) — сразу
+const LATER = ["tours", "languages", "tracks", "albums", "music", "spots"].map((n) => `../content/${n}.js`);
+const load = (list) => Promise.allSettled(list.map((path) => import(new URL(path, import.meta.url))))
+  .then((rs) => rs.forEach((r, i) => r.status === "rejected" && console.warn("модуль не загрузился:", list[i], r.reason)));
+// все модули на месте (проверки, «Что уходит в сеть»)
+let allLoaded;
+export const ready = new Promise((r) => (allLoaded = r));
+
+export async function loadAll(map) {
+  await load(MODULES.filter((p) => !LATER.includes(p)));
+  // карта нарисовалась (или 3 с — нет сети, плитки не придут)
+  if (!map.loaded()) await new Promise((r) => { map.once("idle", r); setTimeout(r, 3000); });
+  await load(LATER);
+  allLoaded();
 }
