@@ -1770,6 +1770,20 @@ try {
   check("раскладка: открыт поиск — на кнопке справа вверху лупа, крупно и по центру", lay.logo);
   // «Инструкция» (Грегори 2026-12-30: «кнопку в виде книжки в левом нижнем углу между 2D и i»): книжка в ряду компаса,
   // между ним и ⓘ, не наезжает; окно — список глав, глава — абзацы, стрелки к соседней
+  // настоящим нажатием мыши (Грегори 2026-12-30: «при нажатии инструкция не выходит» — click() из кода проходил)
+  // как при запуске — строка поиска спрятана: окно слева живёт под ней, книжка показывает её сама
+  await run(`import("./core/events.js").then((e) => { e.emit("search-hide"); return true; })`); await sleep(500);
+  const bk = await run(`(() => { const r = document.querySelector(".manual-btn").getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const top = document.elementFromPoint(x, y); return { x, y, top: top?.closest(".manual-btn") ? "book" : (top?.className?.baseVal ?? top?.className) || top?.tagName }; })()`);
+  const press = async () => {
+    if (PHONE) for (const type of ["touchStart", "touchEnd"]) await send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: bk.x, y: bk.y }] });
+    else for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: bk.x, y: bk.y, button: "left", clickCount: 1 });
+    await sleep(800); };
+  await press();
+  bk.open = await run(`(() => { const r = document.querySelector('[data-panel=manual]').getBoundingClientRect(); return r.width > 100 && r.height > 100; })()`);
+  await press();
+  bk.shut = await run(`document.querySelector('[data-panel=manual]').hidden`);
+  check("«Инструкция»: книжка открывает и закрывает окно настоящим нажатием (мышь, на телефоне — палец)", bk.top === "book" && bk.open && bk.shut, JSON.stringify(bk));
   const man = await run(`(async () => { const wait = (t = 600) => new Promise((r) => setTimeout(r, t)), R = (q) => document.querySelector(q).getBoundingClientRect();
     const c = R(".compass-btn"), b = R(".manual-btn"), i = R(".maplibregl-ctrl-attrib-button"), s = R(".maplibregl-ctrl-scale");
     const row = Math.abs((b.top + b.bottom) / 2 - (c.top + c.bottom) / 2) <= 2 && b.left >= c.right && i.left >= b.right && s.left >= i.right;

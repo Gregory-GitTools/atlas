@@ -3,7 +3,7 @@
 // настройках голос (core/speech.js, и свой — без сети); звучащий абзац подсвечен, глава кончилась — следующая.
 // Нажатие на абзац — читать с него. Тексты — core/manual-chapters.js
 import { createPanel, isOpen } from "./panel.js";
-import { on } from "./events.js";
+import { on, emit } from "./events.js";
 import { speakText, stopSpeech, canSpeak } from "./speech.js";
 import { PLAYER } from "./player.js";
 import { CHAPTERS } from "./manual-chapters.js";
@@ -108,7 +108,11 @@ panel.onClose(stop);
 // книжка — в ряду компаса, между ним и ⓘ (место — core/style-layers.css)
 export function addManual(map) {
   const b = Object.assign(document.createElement("button"), { type: "button", className: "maplibregl-ctrl manual-btn", title: "Инструкция", innerHTML: book(20) });
-  b.addEventListener("click", () => { if (chapter === null) openList(); panel.toggle(); });
+  // окно слева живёт под строкой поиска: она спрятана (так при запуске) — окно не видно, поэтому сначала показать её
+  b.addEventListener("click", () => {
+    if (!isOpen("manual")) { if (chapter === null) openList(); emit("search-show"); }
+    panel.toggle();
+  });
   map.addControl({ onAdd: () => b, onRemove() {} }, "bottom-left");
   on("panel", () => b.classList.toggle("on", isOpen("manual")), { replay: false }); // окно открыто — кружок темнее
 }
