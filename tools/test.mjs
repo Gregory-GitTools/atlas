@@ -1768,6 +1768,24 @@ try {
       toggleMid: tg && mid(document.querySelector(tg)), phone: innerWidth <= 600 }; })()`);
   check("раскладка: ⓘ и шкала в линию с нижней кнопкой слева (компас)", Math.abs(lay.info - lay.gear) <= 2 && Math.abs(lay.scale - lay.gear) <= 2, JSON.stringify(lay));
   check("раскладка: открыт поиск — на кнопке справа вверху лупа, крупно и по центру", lay.logo);
+  // «Инструкция» (Грегори 2026-12-30: «кнопку в виде книжки в левом нижнем углу между 2D и i»): книжка в ряду компаса,
+  // между ним и ⓘ, не наезжает; окно — список глав, глава — абзацы, стрелки к соседней
+  const man = await run(`(async () => { const wait = (t = 600) => new Promise((r) => setTimeout(r, t)), R = (q) => document.querySelector(q).getBoundingClientRect();
+    const c = R(".compass-btn"), b = R(".manual-btn"), i = R(".maplibregl-ctrl-attrib-button"), s = R(".maplibregl-ctrl-scale");
+    const row = Math.abs((b.top + b.bottom) / 2 - (c.top + c.bottom) / 2) <= 2 && b.left >= c.right && i.left >= b.right && s.left >= i.right;
+    document.querySelector(".manual-btn").click(); await wait();
+    const P = document.querySelector('[data-panel=manual]'), rows = P.querySelectorAll(".manual-row").length, on = document.querySelector(".manual-btn").classList.contains("on");
+    P.querySelectorAll(".manual-row")[2].click(); await wait(300);
+    const pars = P.querySelectorAll(".manual-par").length, st = (await import("./core/manual.js")).manualState();
+    return { row, rows, on, pars, chapter: st.chapter, at: [c.right, b.left, b.right, i.left, i.right, s.left].map(Math.round).join() }; })()`);
+  await shot("96-manual");
+  Object.assign(man, await run(`(async () => { const wait = (t = 600) => new Promise((r) => setTimeout(r, t)), P = document.querySelector('[data-panel=manual]');
+    P.querySelector(".manual-nav .pb-btn:last-child").click(); await wait(300);
+    const next = (await import("./core/manual.js")).manualState().chapter;
+    document.querySelector(".manual-btn").click(); await wait();
+    return { next, off: !document.querySelector(".manual-btn").classList.contains("on") }; })()`));
+  check("«Инструкция»: книжка между компасом и ⓘ, окно — 16 глав, глава — абзацы, «дальше» — следующая", man.row && man.rows === 16 && man.on && man.pars > 2
+    && man.chapter === 2 && man.next === 3 && man.off, JSON.stringify(man));
   check("раскладка: кнопка открытого барабана — вровень с его центральной кнопкой", !!lay.wheelMid && Math.abs(lay.wheelMid - lay.toggleMid) <= 2, JSON.stringify(lay));
   } // конец «core/ui»
 } catch (err) {

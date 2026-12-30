@@ -17,6 +17,7 @@ import { initPhotoStrip, stripState } from "./photo-strip.js";
 import { initRoute } from "./route.js";
 import { VERSION, updated, appVersion } from "./version.js";
 import { initCredits } from "./credits.js";
+import { addManual } from "./manual.js";
 
 // фоновый модуль карты — со своего адреса (почему — в core/maplibre-worker.js)
 maplibregl.setWorkerUrl(new URL("../core/maplibre-worker.js", import.meta.url).href);
@@ -126,6 +127,7 @@ initSettingsPanel(ctx); // шестерёнка — в столбике спра
 // язык подписей — в Настройках (Грегори 2026-11-21: «кнопку языков прячем»); стиль сменился — подписи заново
 map.on("style.load", () => applyLabels(map));
 addCompass(map);
+addManual(map); // книжка «Инструкции» — в ряду компаса, между ним и ⓘ
 window.atlas.geo = addGeolocate(map, maplibregl, status);
 window.atlas.route = initRoute(ctx);
 await loadAll();

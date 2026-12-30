@@ -721,8 +721,9 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   font-weight: 600;
 }
 
-/* ---------- слева внизу: столбик кнопок карты, справа от него — ⓘ и шкала ---------- */
-/* ⓘ и шкала — в одну линию с шестерёнкой: по её середине (Грегори, 2026-10-29) */
+/* ---------- слева внизу: столбик кнопок карты, справа от него — книжка инструкции, ⓘ и шкала ---------- */
+/* книжка, ⓘ и шкала — в одну линию с нижней кнопкой столбика: по её середине (Грегори, 2026-10-29) */
+.maplibregl-ctrl-bottom-left > .manual-btn,
 .maplibregl-ctrl-bottom-left > .maplibregl-ctrl-attrib,
 .maplibregl-ctrl-bottom-left > .maplibregl-ctrl-scale {
   position: absolute;
@@ -730,8 +731,30 @@ body.labels-off.numbers-off .carousel .layers-item > span {
   transform: translateY(50%);
 }
 
-.maplibregl-ctrl-bottom-left > .maplibregl-ctrl-attrib {
+/* книжка «Инструкции» (core/manual.js) — между компасом и ⓘ (Грегори 2026-12-30), такой же кружок, как ⓘ */
+.maplibregl-ctrl-bottom-left > .manual-btn {
   left: calc(var(--button) + var(--side-l));
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 0 0 var(--gap);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.12);
+  color: #fff;
+  cursor: pointer;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.7));
+}
+
+.maplibregl-ctrl-bottom-left > .manual-btn.on {
+  background: rgba(0, 0, 0, 0.25);
+  filter: none;
+}
+
+.maplibregl-ctrl-bottom-left > .maplibregl-ctrl-attrib {
+  left: calc(var(--button) + var(--side-l) + 34px);
   margin: 0 0 0 var(--gap);
   /* у кнопки ⓘ внутри свой отступ — на 2 px выше середины; сдвиг — в пикселях, не в процентах, чтобы
      раскрытый текст рос вверх, а ⓘ оставалась на месте (Грегори 2026-11-05: «кнопку не двигай») */
@@ -744,17 +767,17 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 }
 
 .maplibregl-ctrl-bottom-left > .maplibregl-ctrl-scale {
-  left: calc(var(--button) + var(--side-l) + var(--gap) + 34px);
+  left: calc(var(--button) + var(--side-l) + var(--gap) + 68px);
   margin: 0 0 0 var(--gap);
 }
 
 /* «Город · Страна» — над шкалой, без подложки, с белой каймой, как подписи кнопок (core/controls.js) */
 .maplibregl-ctrl-bottom-left > .place-caption {
   position: absolute;
-  left: calc(var(--button) + var(--side-l) + var(--gap) + 34px);
+  left: calc(var(--button) + var(--side-l) + var(--gap) + 68px);
   bottom: calc(var(--gap) + var(--button) / 2 + 14px);
   margin: 0 0 0 var(--gap);
-  max-width: calc(100vw - 2 * var(--button) - var(--side-l) - var(--side-r) - 6 * var(--gap) - 34px);
+  max-width: calc(100vw - 2 * var(--button) - var(--side-l) - var(--side-r) - 6 * var(--gap) - 68px);
   overflow: hidden;
   color: var(--text);
   font-size: 13px;
@@ -864,4 +887,53 @@ body.labels-off.numbers-off .carousel .layers-item > span {
 
 .big-compass .rose-letter.north {
   color: var(--rose-north);
+}
+
+/* «Инструкция»: звучащий абзац подсвечен, нажатие на абзац — читать с него */
+.manual-par {
+  margin: 0 -6px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.manual-par:hover {
+  background: var(--panel-hover);
+  cursor: pointer;
+}
+
+.manual-par.speaking {
+  background: var(--active);
+}
+
+.manual-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.manual-num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  color: var(--muted);
+  font-size: 13px;
+  font-style: normal;
+}
+
+.manual-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+
+.manual-page {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.manual-nav .pb-btn:disabled {
+  visibility: hidden;
 }
